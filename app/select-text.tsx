@@ -5,11 +5,10 @@ import { Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTint } from '@/components/Buttons';
 import { useColumnStyle } from '@/components/Column';
-import { NO_LIGATURES } from '@/components/Markdown';
+import { BODY_SIZE, CODE_FONT, NO_LIGATURES } from '@/components/Markdown';
 import { Sheet, type SheetAction } from '@/components/Sheet';
 import { makeStyles } from '@/components/theme';
 import { plainSegments, plainText } from '@/lib/plainText';
-import { mono } from '@/lib/theme';
 
 // "Select Text" (card 32): one message as plain text in read-only TextInputs, so the phone's own selection works:
 // handles to pick part of it, then Copy, Look Up, Share and Translate. A TextInput is used because selectable <Text>
@@ -53,10 +52,23 @@ const TEXT_LINE = 24;
 const CODE_LINE = 20;
 
 /**
- * Read-only, multiline, and not scrolling inside the page's scroll: it is as tall as its lines (the box's content
- * height; padding sits on the wrapper so it is never counted twice), and the page scrolls.
+ * Read-only and multiline, and not scrolling inside the page's scroll; padding sits on the wrapper, never on the input.
+ * Phone: no numberOfLines, no height and no size callback at all (card 34). A multiline TextInput with
+ * scrollEnabled={false} grows to its content by itself, so nothing measured can come out short.
  */
 function ReadOnlyBox({ text, code, tint }: { text: string; code: boolean; tint: string }) {
+  const styles = useStyles();
+  const label = code ? 'Code' : 'Message text';
+  if (Platform.OS === 'web') return <WebBox text={text} code={code} tint={tint} label={label} />;
+  return (
+    <View style={code ? styles.codeBox : styles.proseBox}>
+      <TextInput value={text} multiline editable={false} scrollEnabled={false} caretHidden selectionColor={tint} accessibilityLabel={label} style={code ? styles.code : styles.text} />
+    </View>
+  );
+}
+
+// Web: the textarea needs rows=1 (or a one-line box measures two rows tall) and a measured height, snapped to whole lines.
+function WebBox({ text, code, tint, label }: { text: string; code: boolean; tint: string; label: string }) {
   const styles = useStyles();
   const [height, setHeight] = useState<number | undefined>();
   const [epoch, setEpoch] = useState(0);
@@ -64,7 +76,7 @@ function ReadOnlyBox({ text, code, tint }: { text: string; code: boolean; tint: 
   const lineHeight = code ? CODE_LINE : TEXT_LINE;
   return (
     <View
-      style={code ? styles.codeBox : undefined}
+      style={code ? styles.codeBox : styles.proseBox}
       // A new width re-wraps the text: forget the old height so the box is measured again (it can shrink as well as grow).
       onLayout={(e) => {
         const w = Math.round(e.nativeEvent.layout.width);
@@ -80,26 +92,25 @@ function ReadOnlyBox({ text, code, tint }: { text: string; code: boolean; tint: 
         value={text}
         multiline
         editable={false}
-        // No numberOfLines on the phone: on iOS it caps a multiline input at that many lines (card 34), so only the first
-        // line showed. The web textarea needs rows=1, or a one-line box measures two rows tall.
-        numberOfLines={Platform.OS === 'web' ? 1 : undefined}
+        numberOfLines={1}
         scrollEnabled={false}
         caretHidden
         selectionColor={tint}
-        // Whole lines only: a measured height can carry a stray extra line, so snap it to the line grid.
         onContentSizeChange={(e) => setHeight(Math.max(1, Math.round(e.nativeEvent.contentSize.height / lineHeight)) * lineHeight)}
-        accessibilityLabel={code ? 'Code' : 'Message text'}
+        accessibilityLabel={label}
         style={[code ? styles.code : styles.text, height ? { height } : null]}
       />
     </View>
   );
 }
 
-const useStyles = makeStyles(({ colors }) => StyleSheet.create({
+const useStyles = makeStyles(({ colors, theme: { shape } }) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   scroll: { flex: 1 },
-  body: { padding: 16, gap: 12 },
-  text: { color: colors.text, fontSize: 17, lineHeight: TEXT_LINE, padding: 0 },
-  codeBox: { backgroundColor: colors.code, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingHorizontal: 12, paddingVertical: 10 },
-  code: { color: colors.codeText, fontFamily: mono, fontSize: 13, lineHeight: CODE_LINE, padding: 0, ...NO_LIGATURES },
+  body: { padding: 16, gap: 12 }, // 12 between segments, like the chat's blocks
+  proseBox: { paddingVertical: 0 }, // borderless, full column width; the padding lives here, never on the input
+  text: { color: colors.text, fontSize: BODY_SIZE, lineHeight: TEXT_LINE, padding: 0 },
+  // The chat's code block: theme code colours, radius 12 (Paper 15), hairline border
+  codeBox: { backgroundColor: colors.code, borderRadius: shape.radii ? 15 : 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, overflow: 'hidden', paddingHorizontal: 12, paddingVertical: 10 },
+  code: { color: colors.codeText, fontFamily: CODE_FONT, fontSize: 13, lineHeight: CODE_LINE, padding: 0, ...NO_LIGATURES },
 }));

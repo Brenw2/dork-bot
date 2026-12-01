@@ -7,25 +7,33 @@ import { describe, expect, it } from 'vitest';
 const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8');
 
 describe('Select Text wiring', () => {
-  it('the sheet is a read-only, non-scrolling multiline TextInput under the shared sheet header', () => {
+  it('is a read-only, non-scrolling multiline TextInput under the shared sheet header, in the chat\'s type', () => {
     const src = read('app/select-text.tsx');
     expect(src).toContain('<Sheet title="Select Text"');
     expect(src).toContain('editable={false}');
     expect(src).toContain('scrollEnabled={false}');
     expect(src).toContain('multiline');
     expect(src).toContain('Copy All');
-    expect(src).toMatch(/fontFamily: mono/); // code stays monospaced
+    expect(src).toMatch(/fontFamily: CODE_FONT/); // code stays monospaced, the chat's code font
+    expect(src).toMatch(/fontSize: BODY_SIZE, lineHeight: TEXT_LINE/); // the chat's body 17 / 24
+    expect(src).toMatch(/fontSize: 13, lineHeight: CODE_LINE/); // code 13 / 20
+    expect(src).toContain('gap: 12');
+    expect(src).not.toContain('maxFontSizeMultiplier'); // grows with Dynamic Type
   });
 
-  it('does not cap the input with numberOfLines (card 34: on iOS that showed only the first line)', () => {
+  it('on the phone the input has no numberOfLines, no height and no size callback (card 34: iOS showed one line)', () => {
     const src = read('app/select-text.tsx');
-    expect(src).not.toMatch(/numberOfLines=\{(?!Platform\.OS === 'web' \? 1 : undefined\})/); // only web rows=1, never a cap on the phone
-    // the height comes from the full content size, snapped to whole lines
-    expect(src).toContain('onContentSizeChange');
-    expect(src).toContain('contentSize.height / lineHeight');
-    // the layout suite renders a long message and checks every line is shown
+    const native = src.slice(src.indexOf('function ReadOnlyBox'), src.indexOf('// Web: the textarea'));
+    expect(native).toContain('<TextInput');
+    expect(native).not.toMatch(/numberOfLines|height|onContentSizeChange|onLayout|style=\{\[/);
+    // the measured height, rows=1 and the callback exist only in the web box
+    const web = src.slice(src.indexOf('function WebBox'), src.indexOf('const useStyles'));
+    expect(web).toContain('numberOfLines={1}');
+    expect(web).toContain('onContentSizeChange');
+    expect(web).toContain('contentSize.height / lineHeight');
+    // the layout suite renders a long message in every theme and checks every line is shown
     const layout = read('scripts/test-layout.mjs');
-    expect(layout).toContain("name: 'select-text-long'");
+    expect(layout).toMatch(/name: 'select-text-long'.*anyTheme: true/);
     expect(layout).toContain('checkSelectLong');
   });
 

@@ -323,9 +323,9 @@ const SCREENS = [
   { name: 'chat-streamed-history', extraBots: ['historian'], path: chatPath('historian'), waitFor: 'That is all.' },
   { name: 'chat-rich', paired: true, extraBots: ['coder'], path: (p) => (p === 'duo-open-landscape' ? '/?bot=coder' : '/chat/coder'), waitFor: 'Ping me if' },
   // Card 32: the Select Text sheet (phone): the rich reply as plain text, code in its own monospace box, Copy All.
-  { name: 'select-text', extraBots: ['coder'], path: () => `/select-text?bot=coder&text=${encodeURIComponent(RICH_REPLY)}`, waitFor: 'The race is in', check: checkSelectSheet },
+  { name: 'select-text', extraBots: ['coder'], path: () => `/select-text?bot=coder&text=${encodeURIComponent(RICH_REPLY)}`, waitFor: 'The race is in', check: checkSelectSheet, anyTheme: true },
   // Card 34: a long message (several paragraphs, a 120-line code block, a closing paragraph): every line is shown and the page scrolls.
-  { name: 'select-text-long', extraBots: ['coder'], path: () => `/select-text?bot=coder&text=${encodeURIComponent(SELECT_LONG_REPLY)}`, waitFor: 'First paragraph', check: checkSelectLong },
+  { name: 'select-text-long', extraBots: ['coder'], path: () => `/select-text?bot=coder&text=${encodeURIComponent(SELECT_LONG_REPLY)}`, waitFor: 'First paragraph', check: checkSelectLong, anyTheme: true },
   // A routine's result in the chat (card, no bot name above it), and a routine expanded with its Notify me row.
   { name: 'chat-routine-card', paired: true, extraBots: ['newsie'], path: (p) => (p === 'duo-open-landscape' ? '/?bot=newsie' : '/chat/newsie'), waitFor: 'Three stories today.' },
   // Card 24: the routine card collapsed, expanded, and opened from a notification (scripts/layout-routine.mjs).
