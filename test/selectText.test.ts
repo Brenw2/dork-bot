@@ -21,6 +21,14 @@ describe('Select Text wiring', () => {
     expect(src).not.toContain('maxFontSizeMultiplier'); // grows with Dynamic Type
   });
 
+  it('Arcade pins the code box corner to 12 inline, as the chat does (the skin would remap a styled 12 to 18)', () => {
+    const src = read('app/select-text.tsx');
+    expect(src).toContain('code && theme.pixel ? { borderRadius: 12 } : null');
+    expect(src.match(/const boxStyle = useBoxStyle\(code\)/g)).toHaveLength(2); // native and web box
+    expect(src.match(/style=\{boxStyle\}/g)).toHaveLength(2);
+    expect(read('components/Markdown.tsx')).toContain('arc && { borderRadius: 12 }');
+  });
+
   it('on the phone the input has no numberOfLines, no height and no size callback (card 34: iOS showed one line)', () => {
     const src = read('app/select-text.tsx');
     const native = src.slice(src.indexOf('function ReadOnlyBox'), src.indexOf('// Web: the textarea'));

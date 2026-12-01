@@ -7,7 +7,7 @@ import { useTint } from '@/components/Buttons';
 import { useColumnStyle } from '@/components/Column';
 import { BODY_SIZE, CODE_FONT, NO_LIGATURES } from '@/components/Markdown';
 import { Sheet, type SheetAction } from '@/components/Sheet';
-import { makeStyles } from '@/components/theme';
+import { makeStyles, useTheme } from '@/components/theme';
 import { plainSegments, plainText } from '@/lib/plainText';
 
 // "Select Text" (card 32): one message as plain text in read-only TextInputs, so the phone's own selection works:
@@ -51,6 +51,13 @@ export default function SelectTextScreen() {
 const TEXT_LINE = 24;
 const CODE_LINE = 20;
 
+// The wrapper's style. Arcade's skin remaps a styled radius of 12 to 18, so, like the chat's code block, its corner is pinned to 12 inline.
+function useBoxStyle(code: boolean) {
+  const styles = useStyles();
+  const { theme } = useTheme();
+  return [code ? styles.codeBox : styles.proseBox, code && theme.pixel ? { borderRadius: 12 } : null];
+}
+
 /**
  * Read-only and multiline, and not scrolling inside the page's scroll; padding sits on the wrapper, never on the input.
  * Phone: no numberOfLines, no height and no size callback at all (card 34). A multiline TextInput with
@@ -59,9 +66,10 @@ const CODE_LINE = 20;
 function ReadOnlyBox({ text, code, tint }: { text: string; code: boolean; tint: string }) {
   const styles = useStyles();
   const label = code ? 'Code' : 'Message text';
+  const boxStyle = useBoxStyle(code);
   if (Platform.OS === 'web') return <WebBox text={text} code={code} tint={tint} label={label} />;
   return (
-    <View style={code ? styles.codeBox : styles.proseBox}>
+    <View style={boxStyle}>
       <TextInput value={text} multiline editable={false} scrollEnabled={false} caretHidden selectionColor={tint} accessibilityLabel={label} style={code ? styles.code : styles.text} />
     </View>
   );
@@ -74,9 +82,10 @@ function WebBox({ text, code, tint, label }: { text: string; code: boolean; tint
   const [epoch, setEpoch] = useState(0);
   const width = useRef<number | undefined>(undefined);
   const lineHeight = code ? CODE_LINE : TEXT_LINE;
+  const boxStyle = useBoxStyle(code);
   return (
     <View
-      style={code ? styles.codeBox : styles.proseBox}
+      style={boxStyle}
       // A new width re-wraps the text: forget the old height so the box is measured again (it can shrink as well as grow).
       onLayout={(e) => {
         const w = Math.round(e.nativeEvent.layout.width);
