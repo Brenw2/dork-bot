@@ -71,7 +71,7 @@ Inside a bot's context, interactive colour is that bot's colour (`useTint(bot)`)
 - Desktop panel (`Overlay`): 60 tall, avatar 32 for bot sheets, title + name, create action as a 32 tall tint pill with icon, then `close` 32 box. Panel 560 x 760 max, radius 16, scrim `rgba(0,0,0,.6)`. Bot sheet is a 360 popover under the chat title.
 - Forms commit in the header. A long form may also end with one full-width primary (New bot), and then the header shows Cancel only. Never a footer button on desktop and a header button on phone for the same form.
 - Every sheet has a title. The bot sheet's title is "Settings" over the bot's name.
-- Select Text sheet (phone, from the Message menu, K5): title "Select Text", Done on the right, **Copy All** as the 44 `copy` icon on the left (header action, no footer button); the message as read-only boxes (prose 17/24, code 13/20 mono in a `code` box), each exactly lines x line height, scrolling to the safe-area bottom.
+- Select Text sheet (phone, from the Message menu, K5): title "Select Text", Done on the right, **Copy All** as the 44 `copy` icon on the left (header action, no footer button); the message as read-only boxes (prose 17/24, code 13/20 mono in a `code` box), sized by the input itself on phone, scrolling to the safe-area bottom.
 
 ## K7. List rows, groups, cards
 - Group (`components/Grouped.tsx`): `card` fill, radius 12, rows min 52, hairline separators inset 16 (60 with a leading icon or avatar), section headers 13/18 uppercase dim, footnotes 13/18 dim. Every settings list uses it.
