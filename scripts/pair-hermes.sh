@@ -5,8 +5,10 @@
 # own screen.
 #   scripts/pair-hermes.sh
 #   scripts/pair-hermes.sh --desktop   # sign in the desktop app on this machine instead (no QR code)
+#   scripts/pair-hermes.sh --print     # print only the dorkbot:// link (scripts/install-frame.sh --pair uses it)
 set -euo pipefail
 DESKTOP=0; [[ "${1:-}" == "--desktop" ]] && DESKTOP=1
+PRINT=0; [[ "${1:-}" == "--print" ]] && PRINT=1
 ENV_FILE="$HOME/.config/dork-bot/serve.env"
 [[ -f "$ENV_FILE" ]] || { echo "Run scripts/setup-bot-manager.sh first."; exit 1; }
 set -a; . "$ENV_FILE"; set +a
@@ -42,6 +44,7 @@ CODE=$(curl -s -o /dev/null -w '%{http_code}' -m 30 --resolve "$HOST:$PORT:$IP" 
 [[ "$CODE" == 200 ]] || { echo "The refresh token didn't work (HTTP $CODE)."; exit 1; }
 
 LINK=$(node -e 'const [a,c,r]=process.argv.slice(1);console.log("dorkbot://connect?"+new URLSearchParams({admin:a,chat:c,rt:r}))' "$ADMIN" "$CHAT" "$RT")
+if (( PRINT )); then echo "$LINK"; exit 0; fi
 if (( DESKTOP )); then
   # The desktop app (scripts/install-desktop.sh) handles dorkbot:// links: this opens it on the sign-in screen.
   xdg-mime query default x-scheme-handler/dorkbot | grep -q dork-bot \

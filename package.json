@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:plugin": "python3 -m unittest discover -s hermes-plugin/dork-bot-push/tests",
     "bundle:ios": "expo export --platform ios --output-dir dist",
+    "pack:arm64": "cp assets/icon.png desktop/icon.png && expo export --platform web --output-dir desktop/web && npm --prefix desktop run pack:arm64",
     "smoke": "node scripts/smoke-chat.mjs",
     "test:layout": "node scripts/test-layout.mjs"
   },

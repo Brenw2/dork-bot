@@ -10,7 +10,8 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "pack": "electron-builder --linux dir"
+    "pack": "electron-builder --linux dir",
+    "pack:arm64": "electron-builder --linux AppImage --arm64 --publish never"
   },
   "devDependencies": {
     "electron": "45.2.2",
@@ -29,6 +30,9 @@
     ],
     "directories": {
       "output": "dist"
+    },
+    "appImage": {
+      "artifactName": "dork-bot-${version}-${arch}.AppImage"
     },
     "linux": {
       "target": [
