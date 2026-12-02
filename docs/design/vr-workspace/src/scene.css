@@ -1,0 +1,33 @@
+/* VR workspace comps (Design). Fonts are the ones the app bundles: see the theme comps' src/fonts (OFL). */
+@font-face { font-family: JBM; src: url(fonts/JetBrainsMono.ttf); font-weight: 100 800; }
+@font-face { font-family: Inter; src: url(fonts/Inter.ttf); font-weight: 100 900; }
+@font-face { font-family: ISerif; src: url(fonts/InstrumentSerif-Regular.ttf); }
+@font-face { font-family: SG; src: url(fonts/SpaceGrotesk.ttf); font-weight: 300 700; }
+@font-face { font-family: Pix; src: url(fonts/Silkscreen-Regular.ttf); }
+@font-face { font-family: Pix; src: url(fonts/Silkscreen-Bold.ttf); font-weight: 700; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #222; display: flex; flex-direction: column; gap: 30px; padding: 30px; width: max-content; }
+.shot { position: relative; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--ui); -webkit-font-smoothing: antialiased; }
+.sky { position: absolute; inset: 0; background: linear-gradient(#000 -40%, var(--bg) 38%, color-mix(in srgb, var(--accent) 7%, var(--bg)) 50%, var(--bg) 51%); }
+.scene { position: absolute; inset: 0; }
+.world { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; }
+.floor { position: absolute; left: -3000px; top: -1500px; width: 6000px; height: 3000px; transform-origin: 50% 50%;
+  background-image: linear-gradient(var(--border) 2px, transparent 2px), linear-gradient(90deg, var(--border) 2px, transparent 2px);
+  background-size: 190px 190px; opacity: .9; -webkit-mask-image: linear-gradient(to top, #000 0%, #000 55%, transparent 100%); }
+.ring { position: absolute; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+.disc { position: absolute; border-radius: 50%; background: radial-gradient(color-mix(in srgb, var(--c) 45%, transparent), transparent 70%); border: 2px solid color-mix(in srgb, var(--c) 55%, transparent); }
+.plane { position: absolute; transform-style: flat; }
+.spr svg { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+.pnl { background: var(--card); border: 1.5px solid var(--border); border-radius: var(--r); box-shadow: 0 var(--depth) 0 var(--depthc), 0 12px 40px rgba(0,0,0,.45); overflow: hidden; }
+.dim { color: var(--dim); } .faint { color: var(--faint); }
+.cap { text-transform: var(--caps); font-family: var(--label); }
+.pill { display: inline-flex; align-items: center; gap: .35em; border-radius: 999px; padding: .12em .6em; font-weight: 600; white-space: nowrap; }
+.sq .pill { border-radius: var(--rs); }
+.ring-t { position: absolute; border-radius: var(--r); border: 5px solid var(--accent); }
+.btn { display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 999px; border: 1.5px solid var(--border); background: var(--raised); color: var(--text); }
+.sq .btn { border-radius: var(--rs); }
+.ann { position: absolute; z-index: 9; }
+.ann b { width: 30px; height: 30px; border-radius: 50%; background: #E8EAED; color: #111; display: grid; place-items: center; font: 700 17px Inter, sans-serif; border: 3px solid #111; }
+.stamp { position: absolute; left: 14px; bottom: 8px; font: 600 12px/1 Inter, sans-serif; letter-spacing: .6px; color: rgba(190,190,190,.75); z-index: 9; }
+.hud { position: absolute; inset: 0; z-index: 8; pointer-events: none; }
+.hud svg { position: absolute; inset: 0; }
