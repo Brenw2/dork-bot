@@ -55,7 +55,7 @@ function measureVoice(expect) {
     }
   }
   if (expect.speakerLabel && speaker.getAttribute('aria-label') !== expect.speakerLabel) problems.push(`speaker label should be "${expect.speakerLabel}", got "${speaker.getAttribute('aria-label')}"`);
-  if (expect.handsOn !== undefined && (hands.getAttribute('aria-selected') === 'true') !== expect.handsOn) problems.push(`hands-free selected should be ${expect.handsOn}`);
+  if (expect.handsOn !== undefined && (parseFloat(getComputedStyle(hands).borderTopWidth) > 0) !== expect.handsOn) problems.push(`hands-free ring should be ${expect.handsOn ? 'on' : 'off'}`);
   const send = q('composer-send');
   if (send) problems.push('Send should not show with an empty box');
   return problems;

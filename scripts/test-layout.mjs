@@ -916,6 +916,20 @@ async function composerTest(browser, base) {
   };
   await page.waitForTimeout(300);
   const one = await measure();
+  // Issue #84: the voice controls at desktop size: speaker and hands-free are the plus button's 44 twins, the mic is
+  // a 32 circle in Send's place, and the "Hold Space to talk" hint shows while the box is not focused.
+  const vc = await page.evaluate(() => {
+    const q = (id) => document.querySelector(`[data-testid=${id}]`)?.getBoundingClientRect();
+    return { mic: q('composer-mic'), sp: q('composer-speaker'), hf: q('composer-handsfree'), field: q('composer-field'), hint: document.body.innerText.includes('Hold Space to talk') };
+  });
+  if (!vc.mic || !vc.sp || !vc.hf) problems.push('desktop voice controls are missing (mic, speaker, hands-free)');
+  else {
+    if (Math.round(vc.mic.width) !== 32 || Math.round(vc.mic.height) !== 32) problems.push(`desktop mic should be a 32 circle, got ${vc.mic.width}x${vc.mic.height}`);
+    if (Math.round(vc.sp.width) !== 44 || Math.round(vc.hf.width) !== 44) problems.push(`desktop speaker and hands-free should be 44 circles, got ${vc.sp.width} / ${vc.hf.width}`);
+    if (Math.abs(vc.field.left - vc.hf.right - 8) > 1) problems.push(`hands-free to field gap should be 8, got ${vc.field.left - vc.hf.right}`);
+    if (vc.mic.right > vc.field.right + 0.5 || vc.mic.left < vc.field.left) problems.push('desktop mic is not inside the field');
+  }
+  if (!vc.hint) problems.push('desktop should hint "Hold Space to talk" while the box is not focused');
   await box.fill(lines(1));
   const m1 = await settled();
   await box.fill(lines(5));
@@ -949,6 +963,15 @@ async function composerTest(browser, base) {
   const after = await measure();
   check(Math.abs(after.h - 44) < 1, `box should go back to one line after Send, got ${after.h}`);
   await page.screenshot({ path: join(OUT, 'desktop--composer.png') });
+  // Issue #84: Space held (box not focused) starts listening. The page has no Hermes sign-in, so after "Listening" the
+  // status line says why it can't go on: either way the status line shows, which proves the key is wired.
+  await page.evaluate(() => document.activeElement?.blur?.());
+  await page.keyboard.down(' ');
+  await page.getByTestId('composer-voice-status').waitFor({ timeout: 5000 }).catch(() => problems.push('holding Space (box not focused) did not start voice chat'));
+  await page.keyboard.up(' ');
+  const typedSpace = await box.inputValue();
+  check(typedSpace.trim() === '', `Space with the box unfocused must not type into it, got ${JSON.stringify(typedSpace)}`);
+  await page.screenshot({ path: join(OUT, 'desktop--composer-voice-key.png') });
   await context.close();
   console.log(`${problems.length ? 'FAIL' : 'ok  '} desktop 1280x800 composer (1 line ${m1.h}, 5 lines ${m5.h}, 30 lines ${m30.h}, cap ${cap}, after send ${after.h})`);
   for (const p of problems) console.log(`       - ${p}`);
