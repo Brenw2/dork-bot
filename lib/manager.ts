@@ -10,6 +10,7 @@ import { cleanDisplayName } from './names';
 import { isValidBotName } from './pairing';
 import type { ModelChoice } from './models';
 import { cleanPush, type PushMeta } from './push';
+import { cleanVoice } from './voice';
 import { CHARACTER_IDS, type CharacterId, type Look } from './sprites';
 
 export interface ManagerAuth {
@@ -239,6 +240,8 @@ export interface BotMeta {
   name?: string;
   /** Push notifications (lib/push.ts): the phones' tokens and the bot's mute switch. */
   push?: PushMeta;
+  /** The bot's local text-to-speech voice (lib/voice.ts VOICES). */
+  voice?: string;
 }
 
 /** Keeps only well-formed fields: the block lives in a YAML file anyone can edit. */
@@ -259,6 +262,8 @@ export function cleanMeta(raw: unknown): BotMeta {
   if (name) meta.name = name;
   const push = cleanPush(r.push);
   if (push) meta.push = push;
+  const voice = cleanVoice(r.voice);
+  if (voice) meta.voice = voice;
   return meta;
 }
 
