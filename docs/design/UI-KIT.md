@@ -109,6 +109,13 @@ Inside a bot's context, interactive colour is that bot's colour (`useTint(bot)`)
 ## K13. Chat surface (1:1 and group share it)
 One `ChatHeader` (K1), one transcript list with `JumpPill`, one `Composer` (field + round Send/Stop inside, + attach), one keyboard strategy (header drawn by the app, `KeyboardAvoidingView` offset 0). Rooms pass accent instead of a bot colour and may hide the attach button. Delete `keyboardOffset` once rooms draw the shared header.
 
+## K14. Frame (Steam Frame app in VR) — draft, Design to confirm
+The Frame app is the desktop build in a floating panel, 1280x800 (docs/FRAME.md). It uses the desktop layout and desktop sizes (K12), read at arm's length in a headset, so:
+- **Minimum text 12 px**, enforced for every screen by the `frame` layout posture (CI fails on visible text under 12 px; aria-hidden decorative miniatures like the theme previews are exempt). Body text stays 16/24 (desktop); nothing new below 13 for text people read in a row (preview, footnote, chip).
+- **Hit size >= 32 x 32** for every icon button and header control (the desktop rule, G10). A VR pointer is less exact than a mouse, so do not go below it; rows and menu items stay at their desktop heights (menu text 14). Not yet enforced by the `frame` posture (only the minimum text is); a follow-up if Design wants it.
+- The panel never exceeds 1280x800, so nothing may depend on a larger window. Zoom (Ctrl + / −) is the reader's tool for small text; do not shrink type to fit more.
+- Every UI change is checked at this posture like the iPhone and desktop: `node scripts/test-layout.mjs --only frame`.
+
 ## Guard tests Mobile should add (so drift fails CI)
 Plain Node/vitest source scans in the style of `test/headerItems.test.ts` (scan `app/` and `components/`). Each has a short allow-list of the shared file itself.
 - **G1 headers**: `headerLeft`, `headerRight`, `unstable_headerLeftItems`, `unstable_headerRightItems` and `headerTitle` only in `components/Sheet.tsx`, `components/ChatHeader.tsx`, `lib/headerItems.ts`. Fail on `Stack.Screen` options with those keys anywhere else (rooms, RoomNew, usage today).

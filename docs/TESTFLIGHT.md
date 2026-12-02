@@ -35,6 +35,7 @@ Same pipeline as Sports Week: Expo SDK 58, built on GitHub's `xcode-27` macOS ru
 
 ## Every release after that
 
+0. **Frame (Steam Frame app), every release that changes the app:** from b-lab, `scripts/install-frame.sh frame`. It builds the arm64 AppImage and updates the Frame in one command (no re-pairing; the sign-in in `store.json` stays). CI also builds the AppImage on every main push (artifact `dork-bot-arm64-appimage`; use it with `--appimage <file>` if you don't want to build locally). Details: docs/FRAME.md. No Apple step and no TestFlight for the Frame.
 1. Bump `ios.buildNumber` in `app.json` in a PR (TestFlight rejects a reused number).
    If the version changes, update `expo.version` in `app.json`, `version` in `package.json` and `version` in `desktop/package.json` together. `npm test` (test/versions.test.ts) fails when they differ.
 2. `gh workflow run ios-testflight.yml -R Brenw2/dork-bot` (or GitHub → Actions → "iOS build + TestFlight" → Run workflow on `main`).

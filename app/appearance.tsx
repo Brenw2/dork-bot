@@ -32,7 +32,7 @@ function Preview({ id, fontsReady }: { id: ThemeId; fontsReady: boolean }) {
   const arcade = !!t.pixel;
   const edge = arcade ? { shadowColor: c.depth, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 1, shadowRadius: 0 } : null;
   return (
-    <View style={{ ...s({ width: 104, height: 80, borderRadius: 12, backgroundColor: c.bg, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, padding: 8 }), ...(arcade ? { borderRadius: 12 } : null) }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View style={{ ...s({ width: 104, height: 80, borderRadius: 12, backgroundColor: c.bg, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, padding: 8 }), ...(arcade ? { borderRadius: 12 } : null) }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="theme-preview">
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
         <View style={s(arcade ? { width: 22, height: 22, borderRadius: 6, backgroundColor: c.accent, ...edge } : { width: 16, height: 16, borderRadius: 8, backgroundColor: c.card, borderWidth: 1, borderColor: c.accent })} />
         <Text style={[s({ color: c.text, fontSize: 8, fontWeight: '700' }), arcade && { textTransform: 'uppercase' }]} maxFontSizeMultiplier={maxScale.mono}>chief</Text>
