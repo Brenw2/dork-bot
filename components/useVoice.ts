@@ -38,10 +38,13 @@ export interface VoiceControls {
  * a cloud voice (lib/voice.ts voiceProblem). On the desktop and the Frame, hold Space (composer not focused) to talk.
  */
 export function useVoice({ bot, enabled, onText }: { bot: string; enabled: boolean; onText: (text: string) => void }): VoiceControls {
-  const [state, dispatch] = useReducer(voiceReducer, initialVoice);
+  // Layout tests (scripts/layout-voice.mjs) show a state without a microphone: the page sets __DORK_TEST_VOICE__ to a
+  // partial VoiceState, and the hardware stays off.
+  const test = (globalThis as { __DORK_TEST_VOICE__?: Partial<VoiceState> }).__DORK_TEST_VOICE__;
+  const [state, dispatch] = useReducer(voiceReducer, initialVoice, (s) => ({ ...s, ...test }));
   const stateRef = useRef(state);
   stateRef.current = state;
-  const [level, setLevel] = useState(0);
+  const [level, setLevel] = useState(test?.phase === 'listening' ? 0.6 : 0);
   const [hint, setHint] = useState<string | null>(null);
   const onTextRef = useRef(onText);
   onTextRef.current = onText;
@@ -160,6 +163,7 @@ export function useVoice({ bot, enabled, onText }: { bot: string; enabled: boole
 
   // The phase drives the hardware: listening opens the microphone; leaving it closes it.
   useEffect(() => {
+    if (test) return;
     if (state.phase === 'listening') void beginListening();
     else if (mic.current) dropMic();
     if (state.phase !== 'speaking' && play.current) {
