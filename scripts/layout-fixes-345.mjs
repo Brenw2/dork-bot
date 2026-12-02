@@ -44,7 +44,8 @@ function measureComposer() {
   if (!near(s.width, 30) || !near(s.height, 30)) problems.push(`Send should be a 30 circle, got ${s.width}x${s.height}`);
   if (!near(f.right - s.right, 3, 1) || !near(f.bottom - s.bottom, 3, 1)) problems.push(`Send should sit 3 in from the field's corner, got right ${(f.right - s.right).toFixed(1)}, bottom ${(f.bottom - s.bottom).toFixed(1)}`);
   if (s.left < f.left || s.top < f.top) problems.push('Send is not inside the field');
-  if (!near(f.left - pl.right, 8, 1)) problems.push(`plus to field gap should be 8, got ${(f.left - pl.right).toFixed(1)}`);
+  const nextControl = document.querySelector('[data-testid=composer-speaker]') ?? field; // voice chat adds the speaker button after the plus
+  if (!near(nextControl.getBoundingClientRect().left - pl.right, 8, 1)) problems.push(`plus to the next control gap should be 8, got ${(nextControl.getBoundingClientRect().left - pl.right).toFixed(1)}`);
   return { width: f.width, problems };
 }
 

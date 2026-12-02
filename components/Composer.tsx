@@ -9,6 +9,8 @@ import { useDesk } from '@/components/ChatStatus';
 import { clipboardHasImage, PICK_SOURCES, pasteClipboardImage, pickImages, useImageDrop, type PickSource } from '@/components/pickImages';
 import { MAX_IMAGES, type Attachment } from '@/lib/attachments';
 import { isSendEnter } from '@/lib/enterKey';
+import { phaseLabel } from '@/lib/voice';
+import type { VoiceControls } from '@/components/useVoice';
 import { runPaste, showPasteChip } from '@/lib/pasteChip';
 import { onColor } from '@/lib/theme';
 import { PROMPT } from '@/lib/themeSkin';
@@ -49,6 +51,8 @@ export interface ComposerProps {
   onSelectionChange?: (end: number) => void;
   /** Drawn above the field, inside the composer's frame (the @-mention popover). */
   above?: ReactNode;
+  /** Voice chat (components/useVoice.ts): the speaker and hands-free buttons, and the hold-to-talk mic in the field. Chat only. */
+  voice?: VoiceControls;
 }
 
 /**
@@ -67,6 +71,8 @@ export function Composer(p: ComposerProps) {
   const fieldRadius = theme.pixel ? theme.pixel.radii.field : fieldMin / 2;
   const term = theme.shape.brackets;
   const enabled = p.enabled ?? true;
+  const voice = p.voice;
+  const listening = voice?.state.phase === 'listening';
   const images = p.images ?? [];
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [focused, setFocused] = useState(false);
@@ -129,6 +135,9 @@ export function Composer(p: ComposerProps) {
   // Arcade: Send and Stop are the same pink square with the darker pink edge (2 pt).
   const sendEdge = theme.pixel ? depth(theme.pixel.sendDepth) && { ...depth(theme.pixel.sendDepth), shadowOffset: { width: 0, height: 2 } } : null;
 
+  // The speaker and hands-free buttons are the plus button's twins (same size, shape and skin).
+  const toolShape = [skin({ width: fieldMin, height: fieldMin, borderRadius: fieldMin / 2 }), term && { borderWidth: 1, borderColor: colors.border }, arc && { borderRadius: 12 }, depth()];
+
   const keyProps = WEB
     ? {
         // Desktop: Enter sends, Shift+Enter is a new line. The screen's own handler (a mention pick) goes first.
@@ -177,6 +186,34 @@ export function Composer(p: ComposerProps) {
               <Icon name="plus" size={18} color={colors.dim} stroke={2.67} />
             </Pressable>
           ) : null}
+          {voice ? (
+            <>
+              <Pressable
+                testID="composer-speaker"
+                style={({ pressed }) => [styles.attach, toolShape, voice.state.speaker && { borderWidth: 1.5, borderColor: p.color }, pressed && { opacity: 0.6 }]}
+                onPress={voice.speakerPress}
+                disabled={!enabled}
+                hitSlop={4}
+                accessibilityRole="button"
+                accessibilityState={{ selected: voice.state.speaker }}
+                accessibilityLabel={voice.state.phase === 'speaking' ? 'Stop talking' : voice.state.speaker ? 'Spoken replies on' : 'Spoken replies off'}
+              >
+                <Icon name={voice.state.phase === 'speaking' ? 'stop' : voice.state.speaker ? 'speaker' : 'speaker-off'} size={voice.state.phase === 'speaking' ? 12 : 18} color={voice.state.speaker ? p.color : colors.dim} stroke={2} />
+              </Pressable>
+              <Pressable
+                testID="composer-handsfree"
+                style={({ pressed }) => [styles.attach, toolShape, voice.state.handsFree && { borderWidth: 1.5, borderColor: p.color }, pressed && { opacity: 0.6 }]}
+                onPress={voice.handsFreePress}
+                disabled={!enabled}
+                hitSlop={4}
+                accessibilityRole="button"
+                accessibilityState={{ selected: voice.state.handsFree }}
+                accessibilityLabel={voice.state.handsFree ? 'Hands-free on' : 'Hands-free off'}
+              >
+                <Icon name="waves" size={18} color={voice.state.handsFree ? p.color : colors.dim} stroke={2} />
+              </Pressable>
+            </>
+          ) : null}
           <View testID="composer-field" style={[styles.field, skin({ minHeight: fieldMin, borderRadius: fieldRadius }), p.dimmed && { opacity: 0.5 }]}>
             {term ? (
               <Text style={[styles.prompt, desk && { top: 10, fontSize: 16, lineHeight: 24 }]} accessibilityElementsHidden importantForAccessibility="no" pointerEvents="none" maxFontSizeMultiplier={maxScale.mono}>
@@ -215,9 +252,33 @@ export function Composer(p: ComposerProps) {
               <Pressable testID="composer-stop" style={[styles.roundButton, roundSize, { backgroundColor: arc ? sendColor : colors.text }, sendEdge]} onPress={p.stop.onPress} disabled={p.stop.disabled} accessibilityRole="button" accessibilityLabel={p.stop.label ?? 'Stop'} hitSlop={6}>
                 <Icon name="stop" size={10} color={arc ? colors.code : colors.bg} />
               </Pressable>
+            ) : voice && enabled && !voice.state.handsFree ? (
+              <Pressable
+                testID="composer-mic"
+                style={[styles.roundButton, roundSize, listening ? { backgroundColor: sendColor } : { backgroundColor: 'transparent' }, listening && sendEdge]}
+                onPressIn={voice.holdStart}
+                onPressOut={voice.holdEnd}
+                accessibilityRole="button"
+                accessibilityLabel="Hold to talk"
+                accessibilityHint="Hold, speak, then let go to send what you said"
+                accessibilityState={{ busy: voice.state.phase === 'transcribing' }}
+                hitSlop={6}
+              >
+                {listening ? <View pointerEvents="none" style={[styles.meter, { borderRadius: roundSize.borderRadius, borderColor: sendColor, transform: [{ scale: 1 + voice.level * 0.5 }] }]} /> : null}
+                <Icon name="mic" size={desk ? 18 : 17} color={listening ? onColor(sendColor) : colors.dim} stroke={2} />
+              </Pressable>
             ) : null}
           </View>
         </View>
+        {voice && (voice.hint || voice.state.error || phaseLabel(voice.state)) ? (
+          <Text style={[styles.hintLine, voice.state.error ? { color: colors.bad } : null]} onPress={voice.state.error ? () => voice.dismiss() : undefined} accessibilityLiveRegion="polite" accessibilityRole={voice.state.error ? 'alert' : undefined} testID="composer-voice-status">
+            {voice.state.error ?? voice.hint ?? phaseLabel(voice.state)}
+          </Text>
+        ) : desk && !focused && voice?.enabled ? (
+          <Text style={styles.hintLine} accessibilityElementsHidden importantForAccessibility="no">
+            Hold Space to talk
+          </Text>
+        ) : null}
         {desk && focused ? (
           <Text style={styles.hintLine} accessibilityElementsHidden importantForAccessibility="no">
             Enter to send · Shift+Enter for a new line
@@ -249,5 +310,6 @@ const useStyles = makeStyles(({ colors }) => StyleSheet.create({
   inputTerm: { paddingLeft: 28 },
   prompt: { position: 'absolute', left: 12, top: 7, color: colors.accent, fontSize: 17, lineHeight: 22, fontWeight: '700' },
   roundButton: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
+  meter: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderWidth: 2, opacity: 0.45 },
   hintLine: { color: colors.faint, fontSize: 12, lineHeight: 16, marginTop: 6, marginLeft: 52 },
 }));

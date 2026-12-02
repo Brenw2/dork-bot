@@ -109,6 +109,13 @@ Inside a bot's context, interactive colour is that bot's colour (`useTint(bot)`)
 ## K13. Chat surface (1:1 and group share it)
 One `ChatHeader` (K1), one transcript list with `JumpPill`, one `Composer` (field + round Send/Stop inside, + attach), one keyboard strategy (header drawn by the app, `KeyboardAvoidingView` offset 0). Rooms pass accent instead of a bot colour and may hide the attach button. Delete `keyboardOffset` once rooms draw the shared header.
 
+## K14. Voice controls (PROPOSED by Mobile, issue #84: needs Design PASS before it is locked)
+Bot chat only (the group chat has none). All three are `Icon`s from AppIcons (`mic`, `speaker`, `speaker-off`, `waves`; line icons, stroke 2) and every one has an `accessibilityLabel`.
+- **Mic**: takes Send's slot in the field (30 circle, desktop 32, same offset) when there is nothing to send and no reply running (Send and Stop win). Idle: no fill, `dim` icon. Held: filled with the Send colour, `onColor` icon, a 2 pt ring that grows with the microphone level. Press and hold to talk, release to send; a hold under 0.4 s sends nothing and says "Hold the mic and talk, then let go." Hidden while hands-free is on.
+- **Speaker** and **Hands-free**: the plus button's twins (36 phone, 44 desktop circle, `card` fill, 8 gap, level with the plus), right of it. On: 1.5 pt ring and icon in the bot's colour. While the bot is speaking the speaker shows `stop`; tapping it stops the voice. Hands-free turns the speaker on too.
+- **Status line**: one 12/16 `faint` line under the box (same spot as the Enter hint): Listening, Writing it down, Speaking, Hands-free, or the error in `bad` (tap to dismiss). Desktop, box not focused: "Hold Space to talk".
+- The bot's sprite plays `talking` while its reply is spoken.
+
 ## Guard tests Mobile should add (so drift fails CI)
 Plain Node/vitest source scans in the style of `test/headerItems.test.ts` (scan `app/` and `components/`). Each has a short allow-list of the shared file itself.
 - **G1 headers**: `headerLeft`, `headerRight`, `unstable_headerLeftItems`, `unstable_headerRightItems` and `headerTitle` only in `components/Sheet.tsx`, `components/ChatHeader.tsx`, `lib/headerItems.ts`. Fail on `Stack.Screen` options with those keys anywhere else (rooms, RoomNew, usage today).
