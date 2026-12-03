@@ -2,6 +2,7 @@
 ;(() => {
 const O = window.OFFICE, { DESK, EYE, M, T } = O, RAD = Math.PI / 180, DEG = (r) => r / RAD;
 const W = 1700, H = 960;
+const FAR = Math.max(...O.DESKS.filter((q) => !q.zone).map((q) => Math.hypot(q.x - O.ENTRANCE.x, q.z - O.ENTRANCE.z)));
 const d = O.deskOf('design'), pad = O.padOf(d);
 const el = (y, dz) => DEG(Math.atan2(y - EYE, dz));                       // + above the eye line, - below
 const sec = document.createElement('section');
@@ -20,10 +21,10 @@ g += `<rect x="${Xz(mz) - 5}" y="${Y(myC + 0.25)}" width="10" height="${0.5 * k}
 // bot (seated; 1.0 m sprite, bottom 0.36 m)
 g += `<rect x="${Xz(front + 0.55) - 5}" y="${Y(1.36)}" width="10" height="${1.0 * k}" fill="#5AB0F2"/>`;
 g += t(Xz(front + 0.55) + 14, Y(0.9), 'bot (a flat sprite)', 14, '#5AB0F2', 600);
-g += `<rect x="${Xz(front + 0.85) - 5}" y="${Y(2.4) - 10}" width="${1.0 * k}" height="22" fill="#171A1F" stroke="#5AB0F2" stroke-width="2"/>` + t(Xz(front + 0.85) + 12, Y(2.4) + 6, 'name sign (letters 0.15 m)', 14, '#ECEDEF', 600);
+g += `<rect x="${Xz(front + 0.85) - 5}" y="${Y(2.45) - 10}" width="8" height="22" fill="#171A1F" stroke="#5AB0F2" stroke-width="2"/>` + t(Xz(front + 0.85) + 12, Y(2.4) + 6, 'name sign (letters 0.25 m)', 14, '#ECEDEF', 600);
 g += `<circle cx="${ex}" cy="${Y(EYE)}" r="13" fill="#E8EAED"/>` + t(ex, Y(EYE) + 40, 'eye', 15, '#ECEDEF', 600, 'middle');
 const pts = [
-  ['Monitor, centre', mz, myC, '#4CC38A'], ['Desk, front edge', front, DESK.h, '#9298A0'], ['Bot, head', front + 0.55, 1.36, '#5AB0F2'], ['Name sign', front + 0.85, 2.4, '#8B7CF6'], ['Speech bubble', front + 0.9, 2.1, '#E8EAED'],
+  ['Monitor, centre', mz, myC, '#4CC38A'], ['Desk, front edge', front, DESK.h, '#9298A0'], ['Bot, head', front + 0.55, 1.36, '#5AB0F2'], ['Name sign', front + 0.85, 2.45, '#8B7CF6'], ['Speech bubble', front + 0.9, 2.1, '#E8EAED'],
 ];
 const rows = [];
 for (const [n, dz, y, col] of pts) {
@@ -41,7 +42,7 @@ tab += t(kx, 362, `Pad to monitor: ${Math.hypot(0.55, front + 0.2).toFixed(2)} m
 const R = Math.hypot(0.55, front + 0.2);
 [['Task title', 2.0, 0.06], ['Status, “Working on”', 1.6, 0.048]].forEach(([n, target, m], i) => { tab += t(kx, 402 + i * 34, n, 17, '#ECEDEF', 600) + t(kx + 330, 402 + i * 34, `${m * 100} cm`, 17, '#ECEDEF', 700, 'end') + t(kx + 440, 402 + i * 34, `${DEG(Math.atan(m / R)).toFixed(1)}°`, 17, '#9298A0', 500, 'end'); });
 tab += t(kx, 490, 'Monitor face: 80 x 50 cm, so it spans', 17, '#B9BEC6') + t(kx + 440, 490, `${(2 * DEG(Math.atan(0.4 / R))).toFixed(0)}° wide`, 17, '#ECEDEF', 700, 'end');
-tab += t(kx, 540, 'Name sign (any desk within 5 m)', 17, '#B9BEC6') + t(kx + 440, 540, `letters ${DEG(Math.atan(0.15 / 5)).toFixed(1)}° at 5 m`, 17, '#ECEDEF', 700, 'end');
+tab += t(kx, 540, `Name sign, farthest desk (${FAR.toFixed(1)} m)`, 17, '#B9BEC6') + t(kx + 440, 540, `letters ${DEG(Math.atan(O.SIGN_LETTER / FAR)).toFixed(1)}° at ${FAR.toFixed(1)} m`, 17, '#ECEDEF', 700, 'end');
 tab += t(kx, 590, 'Speech bubble text at the pad', 17, '#B9BEC6') + t(kx + 440, 590, `2.0° = ${sz(2.0, Math.hypot(0.55 - 0.3, front + 0.5 + 0.1)).toFixed(1)} cm`, 17, '#ECEDEF', 700, 'end');
 tab += t(kx, 660, 'Rules this layout follows', 24, '#ECEDEF', 700);
 ['Nothing under 1.6° where the office draws text.', 'Body text 2.0°, titles 2.6°, buttons 3.6° tall (never under 3.0°).', 'Everything you read is between +25° and −30°.', 'Nothing is head-locked. Bubbles and signs are in the room.', 'Your panel is the Frame’s own window: its size is yours.'].forEach((s, i) => { tab += t(kx, 694 + i * 30, '· ' + s, 16, '#B9BEC6'); });
