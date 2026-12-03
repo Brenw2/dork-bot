@@ -1,32 +1,46 @@
-// Dork Bot VR office: feasibility spike. One desk, the real "assistant" bot as a pixel sprite, a monitor
-// with its Work status, push-to-talk through Hermes (whisper in, piper out). Read docs/VR-SPIKE.md.
-// Reuses the app's client code: HermesManager (sign-in, bot key), HermesClient (chat), WorkList, sprites.
+// Dork Bot VR office (issue #91, builds on the spike, #85/#90). The paper-company branch office from Design's
+// LOCKED comps: open plan, glass manager office, glass conference room, break room, warehouse; all seven
+// real bots seated at their desks as their own pixel sprites, each monitor showing the bot's live Work line.
+// Talk to a bot: stand at its desk (or face it), hold the trigger (or Space), speak, let go.
+// Served and relayed by web/vr/relay.mjs (docs/VR-SPIKE.md): same origin as the page, no browser flags.
+// Reuses the app's client code: HermesManager, HermesClient, WorkList, sprites.
 import * as THREE from 'three';
 import { HermesClient, chatSessionId, type FetchLike } from '@/lib/hermes';
 import { HermesManager } from '@/lib/manager';
-import { BOT_COLORS, CANVAS, FRAME_MS, characterFor, frameSpec, renderFrame, type Look, type Mood } from '@/lib/sprites';
+import { BOT_COLORS, CANVAS, FRAME_MS, characterFor, frameSpec, looksOf, renderFrame, type Look, type Mood } from '@/lib/sprites';
 import { WorkList, type WorkItem } from '@/lib/work';
 import { BUBBLE_MS, bubbleText, monitorState, parseHash } from './session';
+import { DESKS, PADS, START, routeByName, seated, targetAt, unseated, world, yawToward, type Pad } from './layout';
+import { buildOffice, canvasTex, drawSign, plane, type CanvasTex, type DeskParts } from './office';
 
-const BOT = 'assistant';
 const STORE = 'dorkbot.vr';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const statusEl = $('status');
 const enterBtn = $<HTMLButtonElement>('enter');
 const talkBtn = $<HTMLButtonElement>('talk');
-const say = (s: string, bad = false) => {
-  statusEl.textContent = s;
-  statusEl.style.color = bad ? '#F25F5C' : '';
-};
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// ---- sign-in: the app's own tokens, from the link's #fragment (never sent to a server), kept on this device only
+// ---- sign-in: the app's own refresh token from the link's #fragment (never sent to a server), kept on this device only
 const fetchLike: FetchLike = (url, init) => fetch(url, init);
-function loadLink() {
+async function loadLink() {
   const fromHash = parseHash(location.hash);
   if (fromHash) {
     localStorage.setItem(STORE, JSON.stringify(fromHash));
     history.replaceState(null, '', location.pathname + location.search);
     return fromHash;
+  }
+  // The launch script hands the token to the relay on stdin; the relay gives it to this page once.
+  try {
+    const res = await fetch('/r/link', { headers: { 'x-vr': '1' } });
+    if (res.ok) {
+      const link = parseHash(`#rt=${encodeURIComponent(((await res.json()) as { rt: string }).rt)}`);
+      if (link) {
+        localStorage.setItem(STORE, JSON.stringify(link));
+        return link;
+      }
+    }
+  } catch {
+    // no relay
   }
   try {
     return parseHash(`#${new URLSearchParams(JSON.parse(localStorage.getItem(STORE) ?? 'null') ?? {}).toString()}`);
@@ -35,113 +49,94 @@ function loadLink() {
   }
 }
 
-// ---- state shared by the scene and the talk flow
-const st = { work: null as WorkItem[] | null, thinking: false, talking: false, error: null as string | null, heard: '', bubble: '', bubbleUntil: 0 };
-let look: Look = { character: characterFor(BOT), variant: 0, color: BOT_COLORS[5] };
-let botName = BOT;
+// ---- one record per bot at a desk
+interface Bot {
+  id: string;
+  name: string;
+  look: Look;
+  desk: DeskParts;
+  sprite: THREE.Mesh;
+  spriteTex: CanvasTex;
+  bubble: THREE.Mesh;
+  bubbleTex: CanvasTex;
+  client: HermesClient | null;
+  work: WorkItem[] | null;
+  thinking: boolean;
+  talking: boolean;
+  error: string | null;
+  heard: string;
+  bubbleText: string;
+  bubbleUntil: number;
+  drawn: string;
+  signKey: string;
+}
+const bots = new Map<string, Bot>();
 let manager: HermesManager | null = null;
-let client: HermesClient | null = null;
+let target: string | null = null;
+let aimed: string | null = null; // the bot you face
+const accent = '#8B7CF6';
 
-// ---- scene (metres; the desk is where Design's office puts a front-row desk, 0.74 m high)
+const hashColor = (name: string) => BOT_COLORS[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % BOT_COLORS.length];
+function lookFor(name: string, saved?: Look): Look {
+  const base: Look = { character: characterFor(name), variant: 0, color: hashColor(name) };
+  const l = saved ? { ...base, ...saved } : base;
+  return l.variant < looksOf(l.character).length ? l : { ...l, variant: 0 };
+}
+
+// ---- scene
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.xr.enabled = true;
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#2b2b30');
-const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 50);
+scene.background = new THREE.Color('#1d1d21');
+const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 60);
 const rig = new THREE.Group();
 rig.add(camera);
 scene.add(rig);
 camera.position.y = 1.6;
-const basic = (c: string | number) => new THREE.MeshBasicMaterial({ color: c });
-const box = (w: number, h: number, d: number, c: string, x: number, y: number, z: number) => {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), basic(c));
-  m.position.set(x, y, z);
-  scene.add(m);
-  return m;
-};
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 12), basic('#CFC7B4'));
-floor.rotation.x = -Math.PI / 2;
-scene.add(floor);
-box(16, 3, 0.1, '#6a6a72', 0, 1.5, -6); // back wall
-const DESK = { x: 0, z: -3 };
-box(1.8, 0.05, 0.8, '#8a6a4a', DESK.x, 0.715, DESK.z); // desk top
-box(0.06, 0.69, 0.7, '#6d5239', DESK.x - 0.85, 0.345, DESK.z);
-box(0.06, 0.69, 0.7, '#6d5239', DESK.x + 0.85, 0.345, DESK.z);
-box(0.45, 0.02, 0.15, '#333', DESK.x - 0.35, 0.75, DESK.z + 0.25); // keyboard
-box(0.08, 0.08, 0.08, '#d8d8d8', DESK.x + 0.6, 0.78, DESK.z + 0.2); // mug
+const office = buildOffice();
+scene.add(office.group);
+const startAt = world(START.x, START.z);
+rig.position.set(startAt.x, 0, startAt.z);
 
-function canvasTex(w: number, h: number) {
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return { canvas, ctx: canvas.getContext('2d')!, tex };
+// a short message in the room, world-locked where it appears (never follows the head), for 6 s
+const toastTex = canvasTex(768, 224);
+const toast = plane(0.9, 0.262, toastTex.tex, true);
+toast.visible = false;
+scene.add(toast);
+let toastUntil = 0;
+function say(s: string, bad = false) {
+  statusEl.textContent = s;
+  statusEl.style.color = bad ? '#F25F5C' : '';
+  showToast(s, bad);
 }
-const plane = (w: number, h: number, tex: THREE.Texture, transparent = false) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent }));
-
-// monitor: 0.8 x 0.5 m, text 2.0 degrees (48 px = 6 cm) at the pad (1.69 m)
-const mon = canvasTex(640, 400);
-const monitor = plane(0.8, 0.5, mon.tex);
-monitor.position.set(DESK.x - 0.35, 1.04, DESK.z - 0.05);
-scene.add(monitor);
-box(0.06, 0.28, 0.06, '#222', DESK.x - 0.35, 0.88, DESK.z - 0.1);
-
-// the bot: a real sprite (its saved look), 1.0 m tall, behind the desk, turned to you
-const spr = canvasTex(CANVAS, CANVAS);
-spr.tex.magFilter = THREE.NearestFilter;
-spr.tex.minFilter = THREE.NearestFilter;
-spr.tex.generateMipmaps = false;
-const sprite = plane(1, 1, spr.tex, true);
-sprite.position.set(DESK.x + 0.45, 1.05, DESK.z - 0.6);
-scene.add(sprite);
-
-// speech bubble over the sprite: 2.0 degree text from the pad
-const bub = canvasTex(640, 256);
-const bubble = plane(0.9, 0.36, bub.tex, true);
-bubble.position.set(DESK.x + 0.45, 1.85, DESK.z - 0.55);
-bubble.visible = false;
-scene.add(bubble);
-
-// teleport pads: one at the entrance, one 1.4 m in front of the desk's front edge (Design, section 3)
-const pads: THREE.Mesh[] = [];
-const pad = (x: number, z: number) => {
-  const m = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.38, 32), new THREE.MeshBasicMaterial({ color: '#8B7CF6', side: THREE.DoubleSide, transparent: true, opacity: 0.8 }));
-  m.rotation.x = -Math.PI / 2;
-  m.position.set(x, 0.02, z);
-  const hit = new THREE.Mesh(new THREE.CircleGeometry(0.4, 16), new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
-  m.add(hit);
-  scene.add(m);
-  pads.push(hit);
-  return m;
-};
-const deskPad = pad(DESK.x - 0.35, DESK.z + 0.4 + 1.4);
-const doorPad = pad(0, 3);
-rig.position.set(0, 0, 3.4); // you start at the entrance
-
-function drawMonitor() {
-  const { ctx } = mon;
-  const m = monitorState(st.work, { thinking: st.thinking, talking: st.talking, error: st.error });
-  ctx.fillStyle = '#0F1012';
-  ctx.fillRect(0, 0, 640, 400);
+function showToast(text: string, bad: boolean) {
+  if (!text) return;
+  const { ctx } = toastTex;
+  ctx.clearRect(0, 0, 768, 224);
+  ctx.fillStyle = '#F4F1E8';
+  ctx.strokeStyle = bad ? '#F25F5C' : accent;
+  ctx.lineWidth = 12;
+  ctx.beginPath();
+  ctx.roundRect(6, 6, 756, 212, 30);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#16161a';
   ctx.textBaseline = 'top';
-  ctx.fillStyle = look.color;
-  ctx.font = '600 38px system-ui, sans-serif';
-  ctx.fillText(`${botName}  ·  ${m.pill}`, 24, 20);
-  ctx.fillStyle = '#E8E8EC';
-  ctx.font = '600 48px system-ui, sans-serif';
-  let y = 80;
-  for (const line of wrap(ctx, m.title, 592, 3)) {
-    ctx.fillText(line, 24, y);
-    y += 56;
-  }
-  ctx.fillStyle = '#9A9AA6';
-  ctx.font = '38px system-ui, sans-serif';
-  const tail = st.heard ? `You: ${st.heard}` : m.detail;
-  wrap(ctx, tail, 592, 2).forEach((line, i) => ctx.fillText(line, 24, Math.max(y + 8, 290) + i * 44));
-  mon.tex.needsUpdate = true;
+  ctx.font = '600 44px system-ui, sans-serif';
+  wrap(ctx, text, 700, 3).forEach((line, i) => ctx.fillText(line, 30, 26 + i * 58));
+  toastTex.tex.needsUpdate = true;
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  dir.y = 0;
+  dir.normalize();
+  const head = new THREE.Vector3();
+  camera.getWorldPosition(head);
+  toast.position.set(head.x + dir.x * 1.4, head.y - 0.25, head.z + dir.z * 1.4);
+  toast.lookAt(head.x, toast.position.y, head.z);
+  toast.visible = true;
+  toastUntil = performance.now() + 6000;
 }
 
 function wrap(ctx: CanvasRenderingContext2D, text: string, width: number, maxLines: number): string[] {
@@ -163,11 +158,38 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, width: number, maxLin
   return out;
 }
 
-function drawBubble() {
-  const { ctx } = bub;
+// ---- drawing per bot
+const stateOf = (b: Bot) => monitorState(b.work, { thinking: b.thinking, talking: b.talking, error: b.error });
+
+function drawMonitor(b: Bot) {
+  const { ctx } = b.desk.monitorTex;
+  const m = stateOf(b);
+  ctx.fillStyle = '#0F1012';
+  ctx.fillRect(0, 0, 640, 400);
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = b.look.color;
+  ctx.font = '600 38px system-ui, sans-serif';
+  ctx.fillText(`${b.name}  ·  ${m.pill}`, 24, 20);
+  ctx.fillStyle = '#E8E8EC';
+  ctx.font = '600 48px system-ui, sans-serif';
+  let y = 80;
+  for (const line of wrap(ctx, m.title, 592, 3)) {
+    ctx.fillText(line, 24, y);
+    y += 56;
+  }
+  ctx.fillStyle = '#9A9AA6';
+  ctx.font = '38px system-ui, sans-serif';
+  const tail = b.heard ? `You: ${b.heard}` : m.detail;
+  wrap(ctx, tail, 592, 2).forEach((line, i) => ctx.fillText(line, 24, Math.max(y + 8, 290) + i * 44));
+  b.desk.monitorTex.tex.needsUpdate = true;
+  (b.desk.lamp.material as THREE.MeshBasicMaterial).color.set(m.mood === 'working' || m.mood === 'talking' ? b.look.color : m.mood === 'thinking' ? '#55556a' : m.mood === 'error' ? '#F25F5C' : '#777777');
+}
+
+function drawBubble(b: Bot) {
+  const { ctx } = b.bubbleTex;
   ctx.clearRect(0, 0, 640, 256);
   ctx.fillStyle = '#F4F1E8';
-  ctx.strokeStyle = look.color;
+  ctx.strokeStyle = b.look.color;
   ctx.lineWidth = 10;
   ctx.beginPath();
   ctx.roundRect(5, 5, 630, 246, 28);
@@ -177,42 +199,100 @@ function drawBubble() {
   ctx.textBaseline = 'top';
   ctx.font = '600 40px system-ui, sans-serif';
   let y = 24;
-  for (const line of wrap(ctx, st.bubble, 580, 5)) {
+  for (const line of wrap(ctx, b.bubbleText, 580, 5)) {
     ctx.fillText(line, 28, y);
     y += 46;
   }
-  bub.tex.needsUpdate = true;
+  b.bubbleTex.tex.needsUpdate = true;
 }
 
-let lastFrame = -1;
-function drawSprite(now: number) {
-  const mood: Mood = monitorState(st.work, { thinking: st.thinking, talking: st.talking, error: st.error }).mood;
-  const t = Math.floor(now / FRAME_MS);
-  if (t === lastFrame) return;
-  lastFrame = t;
-  const { ctx } = spr;
+function drawSprite(b: Bot, now: number, index: number) {
+  const mood: Mood = stateOf(b).mood;
+  const t = reduceMotion ? 0 : Math.floor(now / FRAME_MS);
+  const key = `${t}:${mood}`;
+  if (key === b.drawn) return;
+  b.drawn = key;
+  const { ctx } = b.spriteTex;
   ctx.clearRect(0, 0, CANVAS, CANVAS);
-  for (const [color, px] of renderFrame(look.character, look.color, frameSpec(mood, t, 3), look.variant)) {
+  for (const [color, px] of renderFrame(b.look.character, b.look.color, frameSpec(mood, t, index + 1), b.look.variant)) {
     ctx.fillStyle = color;
     for (const [x, y] of px) ctx.fillRect(x, y, 1, 1);
   }
-  spr.tex.needsUpdate = true;
+  b.spriteTex.tex.needsUpdate = true;
 }
 
-let monitorKey = '';
-function tick(now: number) {
-  drawSprite(now);
-  const key = JSON.stringify([st.work?.map((w) => [w.id, w.status]), st.thinking, st.talking, st.error, st.heard]);
-  if (key !== monitorKey) {
-    monitorKey = key;
-    drawMonitor();
+function addBot(id: string, desk: DeskParts) {
+  const spriteTex = canvasTex(CANVAS, CANVAS);
+  spriteTex.tex.magFilter = THREE.NearestFilter;
+  spriteTex.tex.minFilter = THREE.NearestFilter;
+  spriteTex.tex.generateMipmaps = false;
+  const sprite = plane(1, 1, spriteTex.tex, true);
+  sprite.position.copy(desk.sprite);
+  scene.add(sprite);
+  const bubbleTex = canvasTex(640, 256);
+  const bubble = plane(0.9, 0.36, bubbleTex.tex, true);
+  bubble.position.set(desk.sprite.x, 1.85, desk.sprite.z + 0.05);
+  bubble.visible = false;
+  scene.add(bubble);
+  const b: Bot = { id, name: id, look: lookFor(id), desk, sprite, spriteTex, bubble, bubbleTex, client: null, work: null, thinking: false, talking: false, error: null, heard: '', bubbleText: '', bubbleUntil: 0, drawn: '', signKey: '' };
+  bots.set(id, b);
+  return b;
+}
+
+const keyOf = (b: Bot) => JSON.stringify([b.name, b.work?.map((w) => [w.id, w.status, w.title]), b.thinking, b.talking, b.error, b.heard, b.look.color]);
+const monitorKeys = new Map<string, string>();
+const camPos = new THREE.Vector3();
+const camDir = new THREE.Vector3();
+
+function facingBot(): string | null {
+  camera.getWorldPosition(camPos);
+  camera.getWorldDirection(camDir);
+  let best: { id: string; ang: number } | null = null;
+  for (const b of bots.values()) {
+    const to = b.sprite.position.clone().sub(camPos);
+    if (to.length() > 3) continue;
+    const ang = (to.angleTo(camDir) * 180) / Math.PI;
+    if (ang <= 20 && (!best || ang < best.ang)) best = { id: b.id, ang };
   }
-  const up = bubble.visible;
-  bubble.visible = !!st.bubble && now < st.bubbleUntil;
-  if (bubble.visible && !up) drawBubble();
-  const cam = new THREE.Vector3();
-  camera.getWorldPosition(cam);
-  for (const o of [sprite, bubble]) o.lookAt(cam.x, o.position.y, cam.z); // turns to you
+  return best?.id ?? null;
+}
+
+function currentTarget(): string | null {
+  camera.getWorldPosition(camPos);
+  return targetAt({ x: camPos.x, z: -camPos.z }, [...bots.keys()], aimed);
+}
+
+let aimedSince = 0;
+function tick(now: number) {
+  // the bot you look at for 250 ms becomes the target candidate (Design section 4)
+  const f = facingBot();
+  if (f !== aimed) {
+    if (now - aimedSince > 250) {
+      aimed = f;
+      aimedSince = now;
+    }
+  } else aimedSince = now;
+  const nowTarget = currentTarget();
+  let i = 0;
+  for (const b of bots.values()) {
+    drawSprite(b, now, i++);
+    const k = keyOf(b);
+    if (monitorKeys.get(b.id) !== k) {
+      monitorKeys.set(b.id, k);
+      drawMonitor(b);
+    }
+    const sk = `${b.name}:${nowTarget === b.id}`;
+    if (b.signKey !== sk) {
+      b.signKey = sk;
+      drawSign(b.desk.signTex, b.name, b.look.color, nowTarget === b.id);
+    }
+    const was = b.bubble.visible;
+    b.bubble.visible = !!b.bubbleText && now < b.bubbleUntil;
+    if (b.bubble.visible && !was) drawBubble(b);
+    camera.getWorldPosition(camPos);
+    for (const o of [b.sprite, b.bubble]) o.lookAt(camPos.x, o.position.y, camPos.z); // turns to you
+  }
+  if (toast.visible && now > toastUntil) toast.visible = false;
   renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(tick);
@@ -225,26 +305,57 @@ addEventListener('resize', resize);
 resize();
 
 // ---- moving: point at a pad and pull the trigger (or click it on a flat screen)
-function teleportTo(p: THREE.Mesh) {
-  rig.position.set(p.position.x, 0, p.position.z + (p === doorPad ? 0.4 : 0));
-  rig.rotation.set(0, 0, 0);
-  say(p === deskPad ? 'At the assistant’s desk. Hold the trigger to talk.' : 'At the entrance.');
+function teleportTo(pad: Pad) {
+  const p = world(pad.x, pad.z);
+  rig.position.set(p.x, 0, p.z);
+  if (!renderer.xr.isPresenting) {
+    yaw = yawToward(pad.face);
+    pitch = 0;
+    camera.rotation.set(0, 0, 0);
+    rig.rotation.set(0, yaw, 0);
+  } // in the headset the head keeps its own heading: no forced turns
+  const t = currentTarget();
+  say(t ? `At ${pad.label}. Hold the trigger to talk to ${bots.get(t)?.name ?? t}.` : `At ${pad.label}.`);
 }
 const ray = new THREE.Raycaster();
-function padHit(): THREE.Mesh | null {
-  const h = ray.intersectObjects(pads, false)[0];
-  return (h?.object.parent as THREE.Mesh | undefined) ?? null;
+function padHit(): Pad | null {
+  const h = ray.intersectObjects(office.padMeshes.map((p) => p.hit), false)[0];
+  return office.padMeshes.find((p) => p.hit === h?.object)?.pad ?? null;
 }
+// flat view: drag to look, click a ring to go there
+let drag: { x: number; y: number; moved: boolean } | null = null;
+let yaw = 0;
+let pitch = 0;
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (renderer.xr.isPresenting) return;
+  drag = { x: e.clientX, y: e.clientY, moved: false };
+});
+addEventListener('pointermove', (e) => {
+  if (!drag || renderer.xr.isPresenting) return;
+  const dx = e.clientX - drag.x;
+  const dy = e.clientY - drag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+  drag.x = e.clientX;
+  drag.y = e.clientY;
+  yaw -= dx * 0.004;
+  pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * 0.004));
+  camera.rotation.set(pitch, 0, 0);
+  rig.rotation.y = yaw;
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (renderer.xr.isPresenting || !drag) return;
+  const clicked = !drag.moved;
+  drag = null;
+  if (!clicked) return;
   ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
   const p = padHit();
   if (p) teleportTo(p);
 });
+
 let talkingController: THREE.Object3D | null = null;
 for (const i of [0, 1]) {
   const c = renderer.xr.getController(i);
-  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -3)]), new THREE.LineBasicMaterial({ color: '#ffffff' }));
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -4)]), new THREE.LineBasicMaterial({ color: '#ffffff' }));
   c.add(line);
   rig.add(c);
   c.addEventListener('selectstart', () => {
@@ -264,14 +375,13 @@ for (const i of [0, 1]) {
   });
 }
 
-// ---- talking: mic -> /api/audio/transcribe -> chat -> /api/audio/speak -> bubble for ~8 s
+// ---- talking: mic -> /api/audio/transcribe -> chat with the bot -> /api/audio/speak -> bubble for ~8 s
 let stream: MediaStream | null = null;
 let rec: MediaRecorder | null = null;
 let chunks: Blob[] = [];
 let recording = false;
 let busy = false;
 let voice: HTMLAudioElement | null = null;
-let hideTimer = 0;
 
 async function ensureMic() {
   if (stream?.active) return stream;
@@ -293,21 +403,22 @@ const apiJson = async (path: string, body: unknown) => {
 };
 
 async function startTalk() {
-  if (recording || busy || !client) return;
+  if (recording || busy || !manager || bots.size === 0) return;
+  target = currentTarget();
   try {
     const s = await ensureMic();
-    window.clearTimeout(hideTimer);
     voice?.pause();
-    st.talking = false;
-    st.bubble = '';
-    st.heard = '';
+    for (const b of bots.values()) {
+      b.talking = false;
+      b.heard = '';
+    }
     chunks = [];
     rec = new MediaRecorder(s, MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? { mimeType: 'audio/webm;codecs=opus' } : undefined);
-    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.ondataavailable = (e: BlobEvent) => e.data.size && chunks.push(e.data);
     rec.start();
     recording = true;
     talkBtn.classList.add('on');
-    say('Listening… release to send.');
+    say(target ? `Listening to ${bots.get(target)?.name}… release to send.` : 'Listening… say a bot’s name first, or face a bot.');
   } catch (e) {
     say(`Mic: ${e instanceof Error ? e.message : e}`, true);
   }
@@ -322,51 +433,62 @@ async function stopTalk() {
   r.stop();
   await done;
   busy = true;
+  let who: Bot | null = null;
   try {
     const mime = (r.mimeType || 'audio/webm').split(';')[0];
     const blob = new Blob(chunks, { type: mime });
     if (blob.size < 2000) return say('Too short. Hold the trigger while you talk.');
     say('Hearing you…');
-    const heard = await apiJson(`/api/audio/transcribe?profile=${BOT}`, { data_url: await toDataUrl(blob), mime_type: mime });
+    const profile = target ?? [...bots.keys()][0];
+    const heard = await apiJson(`/api/audio/transcribe?profile=${encodeURIComponent(profile)}`, { data_url: await toDataUrl(blob), mime_type: mime });
     const text = typeof heard.transcript === 'string' ? heard.transcript.trim() : '';
     if (!text) return say('Heard nothing. Try again.');
-    st.heard = text;
-    st.thinking = true;
-    say(`You: ${text}`);
+    const names: Record<string, string> = {};
+    for (const b of bots.values()) names[b.name] = b.id;
+    const named = routeByName(text, names);
+    const id = named ?? target;
+    who = id ? (bots.get(id) ?? null) : null;
+    if (!who || !who.client) return say('Face a bot, or say a name.');
+    who.heard = text;
+    who.thinking = true;
+    say(named && named !== target ? `Sent to ${who.name}: ${text}` : `You: ${text}`);
     let streamed = '';
     let final = '';
-    await client!.chat(chatSessionId(BOT), text, (ev) => {
+    await who.client.chat(chatSessionId(who.id), text, (ev) => {
       if (ev.type === 'delta') streamed += ev.text;
       else if (ev.type === 'completed') final = ev.content;
       else if (ev.type === 'error') throw new Error(ev.message);
     });
-    st.thinking = false;
+    who.thinking = false;
     const reply = (final || streamed).trim();
     if (!reply) return say('No reply.');
-    await speakAndShow(reply);
+    await speakAndShow(who, reply);
   } catch (e) {
-    st.thinking = false;
-    st.talking = false;
+    if (who) {
+      who.thinking = false;
+      who.talking = false;
+    }
     say(e instanceof Error ? e.message : String(e), true);
   } finally {
     busy = false;
   }
 }
 
-function showBubble(text: string, ms: number) {
-  st.bubble = bubbleText(text);
-  st.bubbleUntil = performance.now() + ms;
+function showBubble(b: Bot, text: string, ms: number) {
+  b.bubbleText = bubbleText(text);
+  b.bubbleUntil = performance.now() + ms;
+  b.bubble.visible = false; // redraw on the next frame
 }
 
-async function speakAndShow(reply: string) {
+async function speakAndShow(b: Bot, reply: string) {
   const spoken = reply.replace(/```[\s\S]*?```/g, ' ').replace(/https?:\/\/\S+/g, ' ').slice(0, 600);
-  showBubble(reply, 60_000); // held while the voice plays, then ~8 s
+  showBubble(b, reply, 60_000); // held while the voice plays, then ~8 s
   try {
-    const sp = await apiJson(`/api/audio/speak?profile=${BOT}`, { text: spoken });
+    const sp = await apiJson(`/api/audio/speak?profile=${encodeURIComponent(b.id)}`, { text: spoken });
     const url = typeof sp.data_url === 'string' && sp.data_url.startsWith('data:audio/') ? sp.data_url : null;
     if (!url) throw new Error('Hermes sent no audio.');
     voice = new Audio(url);
-    st.talking = true;
+    b.talking = true;
     await new Promise<void>((ok, no) => {
       voice!.onended = () => ok();
       voice!.onerror = () => no(new Error('That audio could not be played.'));
@@ -375,8 +497,8 @@ async function speakAndShow(reply: string) {
   } catch (e) {
     say(`Voice: ${e instanceof Error ? e.message : e}`, true); // the text still shows
   }
-  st.talking = false;
-  showBubble(reply, BUBBLE_MS);
+  b.talking = false;
+  showBubble(b, reply, BUBBLE_MS);
 }
 
 // flat fallback: hold the button or Space
@@ -406,41 +528,82 @@ async function setupVr() {
 }
 
 // ---- go
-async function boot() {
-  drawMonitor();
-  void setupVr();
-  const link = loadLink();
-  if (!link) return say('Not signed in. Open the link from scripts/vr-link.sh (see docs/VR-SPIKE.md).', true);
+async function endpoints(link: { admin?: string; chat?: string }) {
+  // Served by the local relay: it supplies same-origin URLs, so no cross-origin request and no browser flag.
   try {
-    say('Signing in…');
-    manager = new HermesManager({ adminUrl: link.admin, chatUrl: link.chat, refreshToken: link.rt }, fetchLike, (rt) =>
-      localStorage.setItem(STORE, JSON.stringify({ ...link, rt })),
-    );
-    const conn = await manager.connectExisting(BOT, () => {
-      throw new Error(`${BOT} has no key on Hermes.`); // read-only: never create a key from here
+    const res = await fetch('/r/config.json');
+    if (res.ok && (res.headers.get('content-type') ?? '').includes('json')) {
+      const c = (await res.json()) as { admin: string; chat: string };
+      return { admin: location.origin + c.admin, chat: location.origin + c.chat };
+    }
+  } catch {
+    // not behind the relay
+  }
+  if (link.admin && link.chat) return { admin: link.admin, chat: link.chat };
+  throw new Error('This page needs the local relay (scripts/vr-frame.sh) or a link with admin and chat.');
+}
+
+async function connectBot(b: Bot, m: HermesManager) {
+  try {
+    const conn = await m.connectExisting(b.id, () => {
+      throw new Error(`${b.id} has no key on Hermes.`); // read-only: never create a key from here
     });
-    client = new HermesClient(conn, fetchLike);
-    await client.ensureSession(chatSessionId(BOT));
-    const meta = await manager.getMeta(BOT).catch(() => ({}) as { look?: Look; name?: string });
-    if (meta.look) look = meta.look;
-    if (meta.name) botName = meta.name;
-    const list = new WorkList(BOT, { sessions: () => client!.sessionRows(), messages: (id) => client!.rawMessages(id), now: () => Date.now() });
+    b.client = new HermesClient(conn, fetchLike);
+    await b.client.ensureSession(chatSessionId(b.id));
+    const meta = await m.getMeta(b.id).catch(() => ({}) as { look?: Look; name?: string });
+    b.look = lookFor(b.id, meta.look);
+    if (meta.name) b.name = meta.name;
+    const client = b.client;
+    const list = new WorkList(b.id, { sessions: () => client.sessionRows(), messages: (id) => client.rawMessages(id), now: () => Date.now() });
     const poll = async () => {
       try {
-        st.work = await list.load();
-        st.error = null;
+        b.work = await list.load();
+        b.error = null;
       } catch (e) {
-        st.error = e instanceof Error ? e.message.slice(0, 80) : 'Work failed';
+        b.error = e instanceof Error ? e.message.slice(0, 80) : 'Work failed';
       }
     };
     await poll();
-    setInterval(poll, 5000);
-    talkBtn.disabled = false;
-    say('Ready. Enter VR, or look around here: click a purple ring to move.');
+    setInterval(poll, 6000 + Math.floor(Math.random() * 1500));
   } catch (e) {
-    st.error = 'Can’t sign in';
+    b.error = e instanceof Error ? e.message.slice(0, 80) : 'Can’t connect';
+  }
+}
+
+async function boot() {
+  void setupVr();
+  const link = await loadLink();
+  if (!link) return say('Not signed in. Open the link from scripts/vr-frame.sh (docs/VR-SPIKE.md).', true);
+  try {
+    say('Signing in…');
+    const ep = await endpoints(link);
+    manager = new HermesManager({ adminUrl: ep.admin, chatUrl: ep.chat, refreshToken: link.rt }, fetchLike, (rt) => localStorage.setItem(STORE, JSON.stringify({ ...link, rt })));
+    const names = (await manager.listProfiles()).map((p) => p.name);
+    for (const d of seated(names)) addBot(d.bot, office.desks.get(d.bot)!);
+    const m = manager;
+    await Promise.all([...bots.values()].map((b) => connectBot(b, m)));
+    talkBtn.disabled = bots.size === 0;
+    const extra = unseated(names);
+    say(`${bots.size} bots at their desks${extra.length ? ` (no desk yet: ${extra.join(', ')})` : ''}. Enter VR, or drag to look and click a ring to move.`);
+  } catch (e) {
     say(e instanceof Error ? e.message : String(e), true);
   }
 }
 void boot();
-(window as unknown as { __vr: unknown }).__vr = { st, teleportTo: (d: boolean) => teleportTo(d ? deskPad : doorPad), speak: (t: string) => speakAndShow(t) };
+
+(window as unknown as { __vr: unknown }).__vr = {
+  bots,
+  desks: DESKS,
+  pads: PADS,
+  rig,
+  camera,
+  teleportTo: (id: string) => teleportTo(PADS.find((p) => p.id === id)!),
+  target: () => currentTarget(),
+  speak: (id: string, t: string) => speakAndShow(bots.get(id)!, t),
+  look: (yawRad: number, pitchRad = 0) => {
+    yaw = yawRad;
+    pitch = pitchRad;
+    camera.rotation.set(pitch, 0, 0);
+    rig.rotation.y = yaw;
+  },
+};

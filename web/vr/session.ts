@@ -5,19 +5,21 @@ import type { Mood } from '@/lib/sprites';
 
 /** What the page needs to sign in: the same `dorkbot://connect` fields the app takes (lib/pairing.ts). */
 export interface VrLink {
-  admin: string;
-  chat: string;
+  /** Only when the page is not served by the local relay (the relay supplies both). */
+  admin?: string;
+  chat?: string;
   rt: string;
 }
 
-/** Reads `#admin=…&chat=…&rt=…` (a URL fragment is never sent to a server). Null when a field is missing. */
+/** Reads `#rt=…` (and optionally `&admin=…&chat=…`); a URL fragment is never sent to a server. Null when invalid. */
 export function parseHash(hash: string): VrLink | null {
   const p = new URLSearchParams(hash.replace(/^#/, ''));
   const admin = p.get('admin')?.trim() ?? '';
   const chat = p.get('chat')?.trim() ?? '';
   const rt = p.get('rt')?.trim() ?? '';
-  if (!/^https?:\/\//i.test(admin) || !/^https?:\/\//i.test(chat) || rt.length < 16) return null;
-  return { admin, chat, rt };
+  if (rt.length < 16) return null;
+  if ((admin && !/^https?:\/\//i.test(admin)) || (chat && !/^https?:\/\//i.test(chat))) return null;
+  return { ...(admin ? { admin } : {}), ...(chat ? { chat } : {}), rt };
 }
 
 /** How long a speech bubble stays after the voice ends (Design: about 8 s). */
