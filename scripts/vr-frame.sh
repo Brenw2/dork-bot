@@ -69,9 +69,8 @@ tar -C "$ROOT" -czf - dist-vr web/vr/relay.mjs | "${SSH[@]}" "mkdir -p $DIR && t
 
 echo "==> Starting the relay (the sign-in token goes over SSH stdin, not onto a command line)"
 LINK=$("$ROOT/scripts/pair-hermes.sh" --print | grep '^dorkbot://' | tail -n1) || { echo "Couldn't get a sign-in link from Hermes."; exit 1; }
-RT=$(node -e 'console.log(new URL(process.argv[1]).searchParams.get("rt"))' "$LINK")
-"${SSH[@]}" "pkill -f 'dork-bot-vr/relay.mjs' || true; read -r RT; printf '%s\n' \"\$RT\" | APPIMAGE_EXTRACT_AND_RUN=1 ELECTRON_RUN_AS_NODE=1 nohup \$HOME/Applications/Dork-Bot.AppImage $DIR/relay.mjs --admin '$ADMIN' --chat '$CHAT' --socks $SOCKS --dist $DIR/dist-vr --port $PORT --rt-stdin >$DIR/relay.log 2>&1 &
-sleep 3; cat $DIR/relay.log" <<<"$RT"
+"${SSH[@]}" "pkill -f 'dork-bot-vr/relay.mjs' || true; read -r LINK; printf '%s\n' \"\$LINK\" | APPIMAGE_EXTRACT_AND_RUN=1 ELECTRON_RUN_AS_NODE=1 nohup \$HOME/Applications/Dork-Bot.AppImage $DIR/relay.mjs --admin '$ADMIN' --chat '$CHAT' --socks $SOCKS --dist $DIR/dist-vr --port $PORT --rt-stdin >$DIR/relay.log 2>&1 &
+sleep 3; cat $DIR/relay.log" <<<"$LINK"
 if ! "${SSH[@]}" "curl -fsS -m 5 http://127.0.0.1:$PORT/r/config.json >/dev/null"; then
   echo "The relay didn't start on the Frame. See ~/.local/share/dork-bot-vr/relay.log there."; exit 1
 fi

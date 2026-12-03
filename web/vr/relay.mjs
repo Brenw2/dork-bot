@@ -168,9 +168,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   }
   const socks = a.socks ? { host: a.socks.split(':')[0], port: Number(a.socks.split(':')[1]) } : undefined;
   const here = path.dirname(fileURLToPath(import.meta.url));
-  // --rt-stdin: the first stdin line is a sign-in token to hand to the page once (/r/link).
-  const start = (rt) => {
-    const server = createRelay({ admin: a.admin, chat: a.chat, dist: a.dist ?? path.join(here, '..', '..', 'dist-vr'), socks, resolve: a.resolve, rt });
+  // --rt-stdin: the first stdin line is a sign-in token (or the whole dorkbot://connect link) to hand to the page once (/r/link).
+  const start = (line) => {
+    const rt = line?.startsWith('dorkbot://') ? new URL(line).searchParams.get('rt') : line;
+    const server = createRelay({ admin: a.admin, chat: a.chat, dist: a.dist ?? path.join(here, '..', '..', 'dist-vr'), socks, resolve: a.resolve, rt: rt || null });
     const port = Number(a.port ?? 8765);
     server.listen(port, '127.0.0.1', () => console.log(`VR relay on http://127.0.0.1:${port}/`));
   };

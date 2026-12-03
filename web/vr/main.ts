@@ -133,7 +133,7 @@ function showToast(text: string, bad: boolean) {
   dir.normalize();
   const head = new THREE.Vector3();
   camera.getWorldPosition(head);
-  toast.position.set(head.x + dir.x * 1.4, head.y - 0.25, head.z + dir.z * 1.4);
+  toast.position.set(head.x + dir.x * 1.2, head.y - 0.65, head.z + dir.z * 1.2); // low, below the monitors
   toast.lookAt(head.x, toast.position.y, head.z);
   toast.visible = true;
   toastUntil = performance.now() + 6000;
@@ -314,6 +314,8 @@ function teleportTo(pad: Pad) {
     camera.rotation.set(0, 0, 0);
     rig.rotation.set(0, yaw, 0);
   } // in the headset the head keeps its own heading: no forced turns
+  aimed = null; // a new place, a new target: don't carry over what you faced at the last pad
+  aimedSince = performance.now();
   const t = currentTarget();
   say(t ? `At ${pad.label}. Hold the trigger to talk to ${bots.get(t)?.name ?? t}.` : `At ${pad.label}.`);
 }
@@ -544,7 +546,25 @@ async function endpoints(link: { admin?: string; chat?: string }) {
 }
 
 async function connectBot(b: Bot, m: HermesManager) {
-  try {
+  // Hermes limits how fast a bot's key can be read ("Too many reveal requests"): go one bot at a time and wait it out.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await connectBotOnce(b, m);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (attempt < 5 && /too many/i.test(msg)) {
+        b.error = 'Waiting for Hermes to let me in…';
+        await new Promise((ok) => setTimeout(ok, 10_000));
+        continue;
+      }
+      b.error = msg.slice(0, 80);
+      return;
+    }
+  }
+}
+
+async function connectBotOnce(b: Bot, m: HermesManager) {
+  {
     const conn = await m.connectExisting(b.id, () => {
       throw new Error(`${b.id} has no key on Hermes.`); // read-only: never create a key from here
     });
@@ -565,8 +585,6 @@ async function connectBot(b: Bot, m: HermesManager) {
     };
     await poll();
     setInterval(poll, 6000 + Math.floor(Math.random() * 1500));
-  } catch (e) {
-    b.error = e instanceof Error ? e.message.slice(0, 80) : 'Can’t connect';
   }
 }
 
@@ -581,7 +599,12 @@ async function boot() {
     const names = (await manager.listProfiles()).map((p) => p.name);
     for (const d of seated(names)) addBot(d.bot, office.desks.get(d.bot)!);
     const m = manager;
-    await Promise.all([...bots.values()].map((b) => connectBot(b, m)));
+    // one at a time, so the page is usable (and bots appear working) as each one connects
+    talkBtn.disabled = false;
+    for (const b of bots.values()) {
+      say(`Connecting ${b.id}…`);
+      await connectBot(b, m);
+    }
     talkBtn.disabled = bots.size === 0;
     const extra = unseated(names);
     say(`${bots.size} bots at their desks${extra.length ? ` (no desk yet: ${extra.join(', ')})` : ''}. Enter VR, or drag to look and click a ring to move.`);
