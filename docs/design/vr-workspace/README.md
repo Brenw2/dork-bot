@@ -1,140 +1,150 @@
-# Dork Bot VR workspace: LOCKED
+# Dork Bot VR office: LOCKED
 
-**Status: LOCKED 2026-12-02.** Design, issue #85 step 1 (Brennan: "a virtual workspace where my bots are there and I can chat with them"). Chief signs off as PO. Base: main fa31735. Refs #85 (the spike, step 2, is a separate PR).
+**Status: LOCKED 2026-12-03.** Design, issue #85 step 1, second round. Brennan reviewed the first mockups (floating bots in a half circle), did not like them, and picked an office. Chief signs off as PO. Base: main fa31735. Refs #85. The Mobile spike (step 2) is a separate PR. This replaces the first round completely.
 
-Everything here is a mockup of a WebXR room opened in the Frame's Chromium, signed in like the app, sharing the app's client code. It uses the voice pipeline from #84 (push-to-talk, spoken replies, talking sprite, hands-free). Pixel bots and the four current themes (Classic, Terminal, Paper, Arcade) are unchanged. No app code, no new art.
+It is a WebXR office opened in the Frame's Chromium, signed in like the app, sharing the app's client code. It uses the voice pipeline from #84 (push-to-talk, spoken replies, talking sprite, hands-free). Pixel bots and the four current themes (Classic, Terminal, Paper, Arcade) are unchanged. No app code, no new bots.
 
-All names, messages, times and work titles in the PNGs are **example data** (the roster and copy of the locked comps). Real data comes from Hermes: the bot list, rooms and the Work view.
+All names, tasks, messages and times in the PNGs are **example data**. Real data comes from Hermes: the bot list, the rooms, and the Work list (the Work view's source, `lib/work.ts`).
 
 ## Mockups
 
 | File | Shows |
 |---|---|
-| `01-overview.png` | The whole room from the middle (a 170 degree panorama, three straight-ahead views stitched; real view is what you see by turning your head). Nothing selected. |
-| `02-talk-one.png` | Looking at design and talking to it: target chip, pointer ray, spoken reply with caption. |
-| `03-group.png` | Talking to everyone (Ops room): members ringed, one voice at a time, who is busy. |
-| `04-busy-status.png` | Looking at a busy bot (mobile): its status panel, the Work view rows. |
-| `05-themes.png` | The same group scene in Classic, Terminal, Paper, Arcade. |
-| `06-layout.png` | From above and from the side: every angle and distance below. |
+| `01-overview-birds-eye.png` | The whole office from above: 7 desks, meeting table, coffee corner, entrance, teleport pads, a wandering bot. |
+| `02-overview-first-person.png` | Standing at the entrance: what the room looks like, with your panel open at your hip. |
+| `03-talk-at-desk.png` | At design's desk: the target (sign), the speech bubble, the panel. |
+| `04-meeting-table.png` | A group chat: the Ops room bots at the meeting table, one speaking. |
+| `05-busy-monitor.png` | Looking at a busy bot's monitor: it opens into the bot's Work list. |
+| `06-themes.png` | The same desk scene in Classic, Terminal, Paper, Arcade. |
+| `07-sizes.png` | Side view and numbers: angles, distances, text sizes (computed from the layout, not typed). |
 
-Numbered badges in 02, 03, 04 match the legends under "How it works". Source: `src/` (HTML/JS, sprites generated from `lib/sprites.ts`, themes from `lib/themes.ts`; `node src/render.mjs && python3 src/stitch.py`; fonts are the theme comps' OFL fonts and are not committed).
+Source in `src/` (HTML/JS; sprites from `lib/sprites.ts` and themes from `lib/themes.ts` via `gen-bots.mjs` and `gen-themes.mjs`; render with `node src/render.mjs && python3 src/stitch.py`). Fonts are the theme comps' OFL fonts and are not committed.
 
-## 1. The room
+## 1. The office
 
-You stand or sit in the middle of a round room. The room never moves and never turns with you; it opens facing your heading when you enter. No walking, no teleport, no sliding.
+A 12 x 10 m pixel-art room. You enter at the front (z = 0) and walk or teleport. Back wall: windows. Left front: the meeting table on a rug. Right front: the coffee corner. The room is lit evenly; nothing animates in the walls or floor.
 
-Everything sits on spheres around your eyes, so sizes are angles (see 06). Distances and angles:
+**One desk for each real bot, and only real bots: assistant, chief, design, homelab, mobile, schedules, systems.** Back row (z = 8.6, x = -4.5, -1.5, 1.5, 4.5): chief, design, mobile, assistant. Middle row (z = 4.8, x = -3, 0, 3): schedules, homelab, systems. Rows are staggered so no desk hides another from the entrance. Desk: 1.8 x 0.8 m, 0.74 m high.
 
-- **The Board** (the shared transcript, composer and controls): straight ahead, 1.8 m, 50 degrees wide x 30 tall, centre 12 degrees below the eye line (+3 to -27). One Board, always the same place. It shows the chat you are in: 1:1 with a bot, or a group room. It is the same transcript as the phone and desktop.
-- **Front arc, 6 bots**: 2.4 m, 0.44 m sprites, +2 to -10 degrees, name and status plate under each (to -17). Azimuths: -32, +32, -47, +47, -62, +62. Slots fill from the centre outward in the app's bot list order (most recent first), so the bots you use most are nearest the Board. The Board covers +-25, the inner bots start at +-27: nothing hides behind it.
-- **Loft, up to 4 more bots**: 3.0 m, same visual size as the front row, +7 to +17 degrees, azimuths -12, +12, -36, +36. More than 10 bots: the rest are reached by name or by the Board's bot menu (the same list as the app); no third row.
-- **Floor**: a dark grid and a ring on the floor at 2.4 m, a soft disc in the bot's colour under each front bot. Nothing to walk on, nothing animated.
-- **Status panel** (Section 4): opens over its bot at 2.0 m, 34 degrees wide.
+Each desk has:
+- **The bot**, a real pixel sprite (its saved character and colour), 1.0 m tall, on the chair at the desk.
+- **A monitor**, 0.8 x 0.5 m on the desk, facing the room. It shows the Work view's current line: "Working on" and the task title, plus the status pill (Working, Thinking, Idle, Asleep, Error, or the red **Needs you**). No work: "Nothing in Work" (the Work list is empty for a bot that is only chatting, as in the app). A lamp on top of the monitor shows the same state from across the room: the bot's colour (working), dim (thinking), red (needs you), grey (idle, asleep).
+- **A name sign**, hung 2.4 m up over the desk: the bot's name in its colour edge, letters 0.15 m. A red "!" dot on the sign when it needs you.
+- **A teleport pad**, a floor ring 1.4 m in front of the desk's front edge, centred on the desk.
 
-Bots are the real pixel sprites (their saved character and colour), drawn with `Sprite` moods: idle, thinking, working, talking, done, error, sleeping. Names and status words are real text, never baked in. Nothing is text-only: a bot with no sprite does not exist.
+Desk positions are fixed. The first-person render (02) and the plan (01) are the layout truth. More than 7 bots: Chief to rule where desks go (section 10).
 
-## 2. Picking who you're talking to
+## 2. What the bots do
 
-One rule: **the target is sticky.** Your next words go to the target until you pick someone else. The Board always shows it in a **target chip** above its top edge: sprite + "Talking to design" (or "Talking to Ops room · 4 bots"). Nobody is picked when you enter: the chip says "Pick someone" and a press with no target sends nothing and shows "Look at a bot, or say its name."
+Every state has a sprite mood from `lib/sprites.ts` (the app's own animation, 140 ms a frame) and a place.
 
-Three ways to pick, any time, mixed freely:
+| State | Bot | Monitor | Lamp / sign |
+|---|---|---|---|
+| Working | Sits at the desk and types (`working` mood) | Task title, "Working" pill in the bot colour | Bot colour |
+| Thinking | Sits, dots over its head (`thinking`) | "Thinking" | Dim |
+| Idle | Stands by the desk, stretches, or wanders to the coffee corner and back (`idle`). The chair is empty. | "Nothing in Work", "Idle" | Grey |
+| Needs you | Sits and waits (`idle`) | Task, red "Needs you" | Red lamp, red "!" on the sign |
+| Asleep | Dozes at the desk, z's (`sleeping`) | Screen off, "Asleep" | Grey |
+| Error | Shakes, "!" (`error`) | The failed task, "Error" | Grey |
+| Done | Hops, sparkles for 4 seconds (`done`), then idle | Task, "Done" | Grey |
+| Speaking | Turns to you, mouth moves (`talking`), speech bubble | Unchanged | Unchanged |
 
-1. **Point.** The controller ray lands on a bot (or the Board's room chip): ring appears; trigger-click sets it as the target. Pointing wins over everything else.
-2. **Look.** The head-locked reticle (0.6 degrees, the only head-locked thing) rests on a bot for 250 ms: it gets a hover ring (a hint, not a pick). If you **press and hold to talk** while the ring is on a bot, that bot becomes the target. Looking away without pressing changes nothing.
-3. **Say the name.** If the first word of what you say is a bot's name ("design, where are the comps?" or "hey design ..."), that bot becomes the target and gets the message (the name stays in the text). "Everyone" or "all" (or the room's name) picks the group. Matching is case-insensitive, whole word, first word only, so a name in the middle of a sentence never re-routes. No match: it goes to the current target, and the chip does a short "Sent to design" flash so a misheard name is visible.
+Idle wandering is slow (walking pace, 1 m/s), only in the open floor, never through you. With **Reduce Motion** on (the app's rule) bots hold one still frame, do not wander, and teleport nothing: they stay at their desks. Moods come from the same data as the app (`useBotMood`, `lib/busy.ts`).
 
-In **hands-free**, looking away never changes the target (you'd lose the conversation by glancing at the Board). Only point or say a name.
+## 3. Getting around
 
-Rings (shape not just colour; 5 pt line at 2.4 m): hover = thin ring, target = thick ring in the accent with a bg-colour gap, group member = thin ring in the accent; non-members and non-targets step back to 40 to 50 percent so the pick reads from across the room. Never dim below 35 percent.
+- **Teleport pads** are the comfort default: one at each desk (1.4 m from the desk's front edge), one at the meeting table, one at the entrance. Point at a pad and confirm; you arrive facing the desk or table. Pads are floor rings in the theme accent at 70 percent, 0.76 m across.
+- **Walking** (room-scale) and the Frame's standard stick locomotion also work; this design does not change them. Teleport is what the mockups assume. No sliding camera, no head bob, no forced turns.
+- From a pad the monitor is 1.69 m away (07), which is what makes its text 2.0 degrees. From the entrance you can see sprites, lamps and signs, not monitor text: walk closer to read.
 
-Legend, `02-talk-one.png`: 1 pointer ray and ring on the bot; 2 target chip; 3 spoken reply caption; 4 your voice message, marked with a mic.
+## 4. Talking to a bot
 
-### Talking
+**Go to its desk and talk.** Talk mode (#84) targets one bot at a time:
+1. **The bot you face.** Look at a bot (or its monitor or sign) for 250 ms and it becomes the target. Facing means within 20 degrees of where you look and within 3 m.
+2. **Else the nearest bot** within 2.5 m. Standing on a desk's pad makes that desk's bot the target with no looking needed.
+3. **Saying a name** overrides both: if the first word of what you say is a bot's name ("design, where are the comps?" or "hey design ..."), that bot becomes the target and gets the message (the name stays in the text). Case-insensitive, whole word, first word only, so a name inside a sentence never re-routes. No match: it goes to the current target, and the bot's sign flashes "Sent to design" so a mishearing is visible.
 
-- **Push-to-talk**: hold the controller trigger (or hold Space on the keyboard, as in #84) while a target is set or ringed; release to send. The Board's mic button does the same pointed at and held.
-- States (each has a word and a shape, never only colour): *ready* (nothing), *listening* (level bars on the target's plate and in the Board field, mic button filled in the accent, "Listening... release to send"), *sending* (three dots in the field), *thinking* (bot sprite in `thinking` mood), *speaking* (sprite `talking`, speaker icon, caption), *hands-free listening again* (bars on the plate).
-- **Hands-free** is a toggle on the Board header; while on, the target bot's plate shows the bars whenever it is listening. Turn off by pointing at the toggle, or by saying nothing for the app's own timeout (as #84 decides). The toggle and the speaker toggle sit on the Board next to the usual ⋯ (same three controls as the app header, 3.6 degrees each).
-- Typing still works: the keyboard button opens the Frame's virtual keyboard (untested on the device); long reading and typing can also use the Dork Bot panel.
+The target is shown on its **name sign** (thick accent edge, `03-talk-at-desk.png`). Nobody is the target when you enter; pressing talk with no target does nothing and shows "Face a bot, or say a name" in your panel.
 
-## 3. The group chat with everyone
+- **Push-to-talk**: hold the controller trigger (or hold Space, as in #84), release to send. Your words show as text in your panel with a small mic mark, so they land in the chat on every device. In hands-free (#84) the target stays fixed until you walk to another desk or say another name; looking around never changes it.
+- **Replies are spoken** (per-chat speaker toggle in the panel, as in #84). The bot turns to you, its sprite plays `talking`, and a **speech bubble** over its head (bot-colour edge, speaker icon, text at 2.0 degrees) shows the first lines. It appears when the reply finishes, stays about **8 seconds** after the voice ends, then fades. Long replies end with "Full reply in your panel". Code blocks and links are not spoken (#84); the bubble says "Code in your panel".
+- **The text always lands in the chat**: the full reply is in the chat in your panel, as on phone and desktop. Nothing is only a bubble or only voice.
+- With the speaker off, the bubble still appears for 8 seconds when the reply finishes.
+- The voice comes from the bot's desk (stereo position) where the headset browser allows it; the spike checks. If not, it is centred and nothing else changes.
 
-The Board's chip is also the room picker: point at it for the list of rooms (the app's room list) plus "Everyone" (your default room when you have one; otherwise the last room used). Saying "everyone" or the room's name picks it.
+## 5. The group chat (meeting table)
 
-- The Board turns into the room transcript: member names in their bot colour, @-mentions, the same per-member working strip as the app ("design is thinking · mobile is working"). Your voice message shows as text with a mic mark and goes to the room, so it shows on every device.
-- **Members** get the thin ring. Non-members step back to 40 percent.
-- **One voice at a time.** When several bots answer, replies are spoken in the order they finish, one after the other; the speaking bot's sprite talks and its caption shows. The Board's strip says who is speaking. Pointing at the speaking bot and clicking (or sending a new message) stops it, as in #84.
-- Spoken replies come from the bot's position in the room (stereo panning); the spike checks that the headset browser can do it. If not, the voice is centred and everything else still works.
-- Approvals ("Needs you") show the red badge on the bot's plate and the same approval card on the Board with Approve and Deny at 3.6 degrees. Saying "approve" is not in this design (needs a ruling).
+Walk or teleport to the **meeting table**, or say **"everyone"** (or the room's name) from anywhere. The target becomes your default Hermes room (the last room you used, else the first) and **the bots in that room gather** at the table: they walk over and sit or stand on the far side, facing you (about 3 seconds; with Reduce Motion they appear there). Bots not in the room stay at their desks. The rug trim lights in the accent while a group chat is the target.
 
-Legend, `03-group.png`: 1 chip, picks the room; 2 members ringed; 3 caption of the bot speaking; 4 the busy strip.
+- Your panel becomes the room chat: member names in their bot colour, @-mentions, and the same per-member working strip as the app ("design is thinking · mobile is working").
+- **One voice at a time.** When several bots answer, replies are spoken in the order they finish; the speaking bot has the speech bubble and `talking` mood. Sending a new message or clicking the speaking bot stops it (#84).
+- A busy bot still gathers; its monitor keeps showing its work at its empty desk (mobile in `04`).
+- Pick a different room: the room list is in your panel (the app's list). Saying a bot's name from the table talks to that bot alone; the others sit back down after 30 seconds of no room messages.
+- Same rule for text replies: the full text is in the room chat; bubbles are 8 seconds.
 
-## 4. The per-bot status panel (the Work view)
+## 6. A busy bot's monitor (the Work view)
 
-On every bot's plate: the name and one status word: Idle, Thinking, Working, Speaking, Asleep, Error, or the red **Needs you** pill. That is all you see until you ask for more.
+The monitor is a glance. **Look at it for 0.8 seconds** (or point and click it) and it opens a **Work lens** over the monitor: the bot's Work list, live while open (`05-busy-monitor.png`).
 
-**Open:** look at a bot for 0.8 seconds, or point and click it. The panel opens over the bot (2.0 m, 34 degrees wide, about 33 tall, centred on the bot's height), the other bots step back to 35 percent, and the bot's sprite is in the panel header in its mood. Close: look away 2 seconds, the X (3.6 degrees), or open another bot. The panel never opens by itself.
+Content is exactly the Work view (`app/work/[bot].tsx`, `lib/work.ts`):
+- Header: the bot with its mood, "Working on: <title>" (`workingOnLine`) in its colour, only when it is busy with work the app did not start.
+- Up to 3 rows, newest first. Each row: title (2.0 degrees, one line), status (`statusLabel`: Working in the bot's colour, Done dim, Failed in `bad`), the last thing the bot said (1.6 degrees, one line) and who started it and when (`startedBy` and the time label; Hermes does not say who started a session, so "who" is the source in words, "Terminal").
+- Empty, loading and error use the app's own wording and components.
+- Buttons, 3.6 degrees tall: **Open work** (opens that session's reading view in your panel, `app/work-session`), **Talk to <bot>** (sets the target), close. A note: "Anything you say to mobile now waits its turn behind this run." (Hermes queues it, as in the app.)
+- Closes after 2 seconds of looking away, with the X, or when you open another. It never opens by itself and does not follow you.
 
-**Content is exactly the Work view's** (`app/work/[bot].tsx`, `lib/work.ts`), live while open:
-- Header: "Working on: <title>" in the bot's colour (`workingOnLine`), only when it is busy with work the app did not start.
-- Up to 3 rows, newest first. Each: title (2.0 degrees, one line), status (`statusLabel`: Working in the bot's colour, Done dim, Failed in `bad`), the last thing the bot said (one line, 1.6 degrees), who started it and when (`startedBy` + the time label, 1.6 degrees). Hermes does not say who started a session, so "who" is the source in words ("Terminal"), nothing invented.
-- Empty: the Work view's own words, "Nothing yet. When <bot> works on something that wasn't started in the app, it shows up here." Error and loading: the app's `ErrorBanner` and `Loading` copy.
-- Buttons (3.6 degrees tall): **Open work** (the Board shows that session's reading view, `app/work-session`), **Talk to <bot>** (sets the target and closes the panel), close.
-- A note says what happens if you talk to a busy bot: "Anything you say to <bot> now waits its turn behind this run." (Hermes queues it, as in the app.) Push-to-talk to a busy bot works; the plate stays "Working".
+## 7. Your Dork Bot panel
 
-Legend, `04-busy-status.png`: 1 header, what it is working on; 2 the Work rows; 3 buttons and the queue note. (The panel opens in front of the bot; the bot stays visible in the header.)
+The panel is the **Frame's own Dork Bot window** (docs/FRAME.md, 1280 x 800): the app's desktop layout, signed in, bot list hidden here. It can stay open next to you anywhere in the office. The office does not draw it, move it or resize it; you place it with the Frame's own controls. The mockups show it low at your hip (02) or to the side (03, 04) so it never covers a desk or a bot.
 
-## 5. How text replies appear
+- The chat, composer, mic, speaker and hands-free toggles are the app's (#84), at the app's sizes.
+- **Approvals stay a tap, never by voice.** A bot that needs you shows the red "Needs you" pill on its monitor and a "!" on its sign; the approval card with Approve and Deny is in your panel, tapped with the ray (44 px buttons per UI-KIT K14). Saying "approve" does nothing.
+- Typing uses the Frame's virtual keyboard (untested on the device).
+- Reading size: the panel's text is set by the app (14 px minimum, 16 px messages, UI-KIT K14), so its angular size is set by how large you make the panel. At 1.2 m, a panel 0.95 m wide shows 16 px text at about 0.6 degrees; the office's own text is 1.6 degrees and up. Make the panel bigger or use zoom (Ctrl +) if it is hard to read. Chief: this decides whether the K14 14 px floor should become a zoom default on the Frame (issue #86).
 
-- **On the Board, always, in full**: same transcript as phone and desktop, rendered with the app's Markdown (code blocks, links, steps chip). Nothing is only voice or only caption.
-- **A caption over the speaking bot** (2.0 degrees text, 26 degrees wide, at most 3 lines, bot-coloured border, speaker icon): the first lines of the reply as it is spoken, with "More on the Board" when cut. It appears when the reply finishes (voice speaks finished replies), stays 8 seconds after the voice ends, then fades. With the speaker toggle **off** the caption appears when the reply finishes and fades after 8 seconds; the Board still streams text as it arrives.
-- Code blocks and links are not spoken (#84): the caption says "Code on the Board" for a code block.
-- Your own voice message: text on the Board (bubble, with the Terminal/Arcade theme's skin), marked with a small mic, after transcription. Transcription errors show the app's error card.
-- A reply never covers the Board and never moves it. Captions can overlap a neighbour's headroom, not its sprite or plate.
+## 8. Comfort
 
-## 6. Comfort
+- Everything is **world-locked**. Nothing follows your head. The only exception is a 0.6 degree reticle, shown only while Talk mode is on.
+- No camera motion you did not start, no forced turns, no vignette effects, no screen shake. Teleport is instant; the Frame's own comfort options apply to everything else.
+- Distances 1.4 to 5 m for text. Reading zone: +25 to -30 degrees vertical (07). Signs at +21 degrees at most. Nothing above +30 or below -40.
+- Motion is small sprites only (140 ms frames). No full-field flashes, nothing blinking over 1 Hz. Reduce Motion: see section 2.
+- The room is evenly lit; dark in Classic, Terminal and Arcade. Paper's room is light and **capped at about 90 percent brightness** (nothing pure white; the panel is the app's own Paper and is the brightest thing).
+- Seated and standing both work: pads and the 1.55 m eye height are only layout assumptions. The room does not know which you are.
+- Not measured (device only): comfort over a long session, how clear 1.6 degree text is on the Frame's lenses, edge clarity, whether walking feels better than teleport.
 
-- World-locked everything. The only head-locked element is the 0.6 degree reticle. No head-locked panels, no follow-the-gaze panels.
-- No locomotion, no camera motion, no parallax tricks, no vignette effects, no screen shake.
-- Distances 1.8 to 3.0 m (one comfortable focus range). Reading zone +10 to -30 degrees vertically, +-30 horizontally (the Board). Head-turn range +-60. Nothing above +20 or below -40.
-- Motion: sprite frames change every 140 ms (`FRAME_MS`), small areas only. No full-field flashes, no blinking above 1 Hz, rings do not pulse faster than 1 Hz. **Reduce Motion** (the app's rule): sprites hold one still frame, ring pulses stop.
-- Brightness: the room is dark in all four themes (below). Dimming steps are 40 to 50 percent, never to black. Panels do not exceed Paper's capped white.
-- Seated and standing both work; the room does not know which.
-- Not designed (open on device): comfort over a long session, motion sickness thresholds, the headset's lens clarity at the edges. The spike does the first read-through.
+## 9. Readability and minimum sizes in VR
 
-## 7. Readability at distance, minimum sizes in VR
+Text and targets the office draws are specified in **degrees**: `size = distance x tan(angle)` (07 has the table for this layout).
 
-Text and targets are specified in **degrees**, so they hold at every distance. `size = distance x tan(angle)`.
-
-| Element | Angle | at 1.8 m | at 2.0 m | at 2.4 m | at 3.0 m |
-|---|---|---|---|---|---|
-| Title (Board, panel, bot name 2.2 on plates) | 2.6 | 8.2 cm | 9.1 cm | 10.9 cm | 13.6 cm |
-| Body (messages, rows, captions, composer) | 2.0 | 6.3 | 7.0 | 8.4 | 10.5 |
-| **Minimum** (status words, times, meta, "More on the Board") | **1.6** | 5.0 | 5.6 | 6.7 | 8.4 |
-| Button and hit target, height | 3.6 (never under 3.0) | 11.3 | 12.6 | 15.1 | 18.9 |
-| Gap between targets | 1.0 | | | | |
-| Reticle | 0.6 | | | | |
+| Element | Angle | Where it is read |
+|---|---|---|
+| Title (lens header, bot name in the lens) | 2.6 | lens at 1.1 m |
+| Body (task title on the monitor, bubbles, lens row titles) | 2.0 | monitor 1.69 m from the pad: 6 cm letters; bubble about 7 cm |
+| **Minimum** (status words, "Working on", times, last lines, "Full reply in your panel") | **1.6** | monitor: 4.8 cm |
+| Buttons and hit targets (height) | 3.6, never under 3.0 | lens buttons 7 cm tall at 1.1 m |
+| Space between targets | 1.0 | |
+| Name sign letters | 0.15 m: 1.7 degrees at 5 m | readable from any desk within 5 m |
 
 Rules:
-- **Nothing under 1.6 degrees**, in any theme. The sizes in the mockups are these angles at the room's distances (bot plates are text at 2.4 m, so name 2.2 and status 1.7).
-- No text on a bot's sprite; no text over the floor grid; text is on a solid or near-solid surface (card, never the room).
-- A pointed-at control shows its pressed state on trigger-down, not just hover (a ray shakes).
-- No hover-only information: everything hover shows, a click also shows.
-- Long text: the Board scrolls with the stick or by pointing at the edge; "Jump to latest" is the app's JumpPill at 3.6 degrees.
-- **These are design targets. The Frame's lens clarity and pixels per degree are not measured here.** The spike's test card (step 2) shows 1.4, 1.6, 2.0 and 2.6 degree text at 1.8 m and Brennan picks the smallest that reads. If 1.6 fails, the whole table scales together; the structure does not change.
+- **Nothing under 1.6 degrees** where the office draws text, in any theme. From farther than 1.7 m you see sprites, lamps and signs, not monitor text: that is intended.
+- No text on a sprite and none on the floor. Text sits on a card (monitor, sign, bubble, lens), never straight on the room.
+- Colour is never the only signal: every state has a word, and Needs you also has a "!" shape.
+- A pointed-at control shows its pressed state on trigger-down, not just hover. No hover-only information: a click shows it too.
+- These sizes are design targets; the spike's test card (1.4, 1.6, 2.0, 2.6 degree text on a monitor at 1.7 m) is how Brennan picks the smallest that reads. If 1.6 fails, the table scales together; the layout does not change.
 
-## 8. Theme behavior
+## 10. Theme behavior
 
-The room follows the Appearance setting like the rest of the app. Bots do not change in any theme.
+The office follows the Appearance setting. Bots never change. Colours come from `lib/themes.ts` (`bg`, `card`, `border`, `text`, `dim`, `accent`, `raised`, `user`, `needsYou`, `badgeText`, radii, fonts, caps, depth); the room tones are tints of the same family, set in `src/office.js` (`PAL`).
 
-- **The room itself is dark in every theme** (no white fills the headset): Classic bg `#0F1012`, Terminal `#050607`, Arcade `#120F24`; **Paper uses Classic's room colours** (`#0F1012` floor and sky) because a light theme would fill the headset with white.
-- **Panels use the theme's tokens**: `card`, `border`, `text`, `dim`, `accent`, `raised`, `user`, the radii, fonts, caps and depth the app theme sets. Terminal: square corners, mono font, lowercase titles, your message as a rule with a prompt. Arcade: Silkscreen pixel labels in caps, 3 pt depth edge, cyan accent and pink "Needs you". Paper: white cards, serif titles, black bubbles, rounder corners, **capped at 86 percent brightness** in VR so they don't glare; check on device.
-- Grid and ring on the floor use the theme `border` and `accent` at 40 percent.
-- Light and dark text rules above stay: nothing under 1.6 degrees, bot-coloured text is darkened on Paper only if the app does it.
-- A theme change in the app applies on the next room load (no live switch inside the room).
-- No yellow or gold UI chrome in any theme (the one yellow in the mockups is inside the sprite art).
+- **Classic**: dark grey room, purple trim and pads, Inter, round signs and bubbles.
+- **Terminal**: near-black room, mint trim, JetBrains Mono, square signs and bubbles, lowercase names, your message as a rule with a prompt.
+- **Paper**: light grey room (floor about `#CDCDC6`, walls `#E2E2DC`), black trim, serif titles, rounder corners, monitors and signs at 90 percent brightness. Check on the device for glare.
+- **Arcade**: deep purple room, cyan trim and pads, pink Needs you, Silkscreen labels in caps, 3 pt depth edge on signs, bubbles and buttons.
+- Walls, floor and desks recolour; the layout, sizes and angles do not. No yellow or gold UI in any theme (the yellow is inside the sprite art). A theme change in the app applies the next time the office loads.
 
-## 9. What this does not decide
+## 11. For Chief (open, not decided here)
 
-For Chief: (1) whether the Dork Bot panel can stay open next to an immersive WebXR room (else "Open work" and typing use the Board only); (2) saying "approve" and "deny" for approvals; (3) Paper's 86 percent cap and the 8 s caption life are the first things to retune on the headset; (4) the exact spoken-name phrases ("hey design", "ask design to ...") beyond first-word matching.
-
-Design-only: no new data, no changes to the sprites, no new colours (Paper's dimming is a multiplier, not a token).
+1. Where a desk lives when there are more than 7 bots, and whether desk slots are stored with the bot (like the voice, in its `dork_bot` meta) so they never shuffle. Design suggests fixed slots and new bots at the next free desk; the room has floor space for a third row.
+2. Whether the panel can stay open next to an immersive WebXR room on the Frame (Brennan asked for it; the spike has to prove it). If not, Open work and typing move into the room.
+3. The panel's reading size (section 7): zoom default for the Frame, issue #86.
+4. First things to retune on the headset: the 8 second bubble, the 0.8 second look-to-open, Paper's 90 percent cap, the 20 degree facing cone.

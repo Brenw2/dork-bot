@@ -115,7 +115,7 @@ The Steam Frame app is the desktop build in a floating panel at 1280x800 CSS px 
 - **Hit targets**: every button, row, menu item and switch **at least 40 x 40 px**; primary actions (Send, Stop, Approve, Deny, the mic, the speaker toggle, hands-free) **44 x 44**. Header icon buttons 40 (desktop 32), icons stay 19 to 24. **8 px minimum between** neighbouring targets (so a shaking ray does not hit two).
 - **No hover-only anything.** What hover reveals (row actions, tooltips, the message menu) must also be reachable by click. Pressed state shows on pointer-down.
 - **Zoom is the reader's fix**: Ctrl + / Ctrl − / Ctrl 0 (docs/FRAME.md). Layouts must hold at 125% (1024 x 640 CSS px) and 150% (853 x 533) without clipping or overlap. Note `layoutClassFor` calls a window with a short side under 600 compact: at 150% the panel is 853 x 533 CSS px. Check which layout it gets before relying on two panes there (not tested on the device).
-- Contrast and the accent rule (K4) are unchanged in every theme; the room-side rules for the WebXR workspace (angles, not pixels) live in `docs/design/vr-workspace/README.md`.
+- Contrast and the accent rule (K4) are unchanged in every theme; the rules for the WebXR office (angles, not pixels) live in `docs/design/vr-workspace/README.md`.
 - Guard (for the Frame PR): a layout fixture at 1280x800 that fails on any visible text under 14 px and any control under 40 x 40 (extends G10).
 
 ## Guard tests Mobile should add (so drift fails CI)
