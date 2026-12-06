@@ -15,7 +15,9 @@
     "bundle:ios": "expo export --platform ios --output-dir dist",
     "pack:arm64": "cp assets/icon.png desktop/icon.png && expo export --platform web --output-dir desktop/web && npm --prefix desktop run pack:arm64",
     "smoke": "node scripts/smoke-chat.mjs",
-    "test:layout": "node scripts/test-layout.mjs"
+    "test:layout": "node scripts/test-layout.mjs",
+    "vr:build": "vite build --config web/vr/vite.config.mjs",
+    "vr:serve": "vite preview --config web/vr/vite.config.mjs"
   },
   "dependencies": {
     "@bacons/apple-targets": "^5.0.0",
@@ -51,7 +53,9 @@
   "devDependencies": {
     "@types/node": "^24.19.2",
     "@types/react": "~19.3.0",
+    "@types/three": "^0.187.0",
     "playwright-core": "^1.64.1",
+    "three": "^0.187.0",
     "typescript": "~6.0.3",
     "vitest": "^5.1.0"
   }
