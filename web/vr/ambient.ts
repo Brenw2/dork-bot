@@ -375,7 +375,7 @@ export function createAmbient(rng: () => number = Math.random): Ambient {
       running = false;
       stopEvents();
       // let the fade finish, then stop the clock (nothing plays while off)
-      setTimeout(() => !running && void ctx?.suspend(), 400);
+      setTimeout(() => !running && void ctx?.suspend(), 800);
     }
   }
 

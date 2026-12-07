@@ -198,7 +198,7 @@ function placePanel() {
   camera.getWorldPosition(head);
   const right = new THREE.Vector3(-dir.z, 0, dir.x);
   soundPanel.position.set(head.x + dir.x * 1.1 + right.x * 0.55, head.y - 0.7, head.z + dir.z * 1.1 + right.z * 0.55);
-  soundPanel.lookAt(head.x, soundPanel.position.y, head.z);
+  soundPanel.lookAt(head.x, head.y, head.z); // tilted back toward your eyes
 }
 placePanel();
 function pressPanel(k: PanelButton) {
@@ -712,6 +712,7 @@ void boot();
 
 (window as unknown as { __vr: unknown }).__vr = {
   bots,
+  ambient,
   desks: DESKS,
   pads: PADS,
   rig,
