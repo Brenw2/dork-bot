@@ -402,7 +402,8 @@ async function scrollUpThenStream(page) {
 async function sendIn(page, bot, text, wait) {
   await typeIn(page, bot, text);
   await page.getByLabel(`Message ${bot}`).filter({ visible: true }).first().press('Enter');
-  if (wait) await page.getByText(wait, { exact: false }).first().waitFor({ timeout: 15_000 });
+  // A wide window keeps a hidden copy of the screen in the page (0 x 0), and it can come first in the DOM: wait for the visible match, or this times out on a card that is plainly there.
+  if (wait) await page.getByText(wait, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 15_000 });
 }
 
 // Theme switch mid-stream: send, let the partial reply show, type a draft, and tag the reply's text node and the message
@@ -567,6 +568,17 @@ function audit({ insets, keepOut, fixed, seen, themed, minText, minTarget }) {
     for (const b of boxes)
       if (b.kind === 'text' && b.size < minText && onScreenY(b.r) && !b.decorative)
         problems.push(`text "${b.what}" is ${b.size}px, under the Frame minimum of ${minText}px`);
+  }
+  // Theme miniatures are pictures, so they skip the Frame floors and draw at true size. They must still hold: nothing may leave its box.
+  for (const box of document.querySelectorAll('[data-testid="theme-preview"]')) {
+    const pr = box.getBoundingClientRect();
+    for (const el of box.querySelectorAll('*')) {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height && (r.left < pr.left - 1 || r.right > pr.right + 1 || r.top < pr.top - 1 || r.bottom > pr.bottom + 1))
+        problems.push(`theme preview "${(el.textContent || el.tagName).trim().slice(0, 30)}" leaves its ${Math.round(pr.width)} x ${Math.round(pr.height)} box`);
+      if (minText && el.children.length === 0 && el.textContent.trim() && parseFloat(getComputedStyle(el).fontSize) >= minText)
+        problems.push(`theme preview "${el.textContent.trim().slice(0, 30)}" was raised to the Frame floor; pictures draw at true size`);
+    }
   }
   for (const el of document.querySelectorAll(CONTROLS)) {
     const r = shown(el) && visible(el, el.getBoundingClientRect());

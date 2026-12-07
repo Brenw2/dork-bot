@@ -50,7 +50,7 @@ export function ApprovalButtons({
               accessibilityRole="button"
               accessibilityLabel={labels[c] ?? c}
               testID={`approval-${c}`}
-              style={({ pressed }) => [styles.button, { minHeight: height }, fill(c), look(c), (pressed || dim) && { opacity: 0.6 }]}
+              style={({ pressed }) => [styles.button, { minHeight: height }, desk && c === 'session' && { flexGrow: 1.4 }, fill(c), look(c), (pressed || dim) && { opacity: 0.6 }]}
             >
               <Text style={[styles.text, { color: text(c) }, caps]} numberOfLines={2} maxFontSizeMultiplier={maxScale.chrome}>
                 {shown(c)}
@@ -67,6 +67,6 @@ export function ApprovalButtons({
 const useStyles = makeStyles(() => StyleSheet.create({
   buttons: { gap: 8 },
   row: { flexDirection: 'row', gap: 8 },
-  button: { flex: 1, borderRadius: 12, borderWidth: 1, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  button: { flex: 1, borderRadius: 12, borderWidth: 1, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 4 },
   text: { fontSize: 15, fontWeight: '600' },
 }));
