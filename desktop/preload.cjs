@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('dorkDesktop', {
   platform: process.platform,
+  arch: process.arch,
   fetchStart: (id, url, init) => ipcRenderer.invoke('net:fetch', id, url, init),
   fetchAbort: (id) => ipcRenderer.send('net:abort', id),
   /** One listener for every request's body: (id, kind: 'chunk' | 'end' | 'error', data). */

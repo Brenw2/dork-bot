@@ -109,12 +109,21 @@ Inside a bot's context, interactive colour is that bot's colour (`useTint(bot)`)
 ## K13. Chat surface (1:1 and group share it)
 One `ChatHeader` (K1), one transcript list with `JumpPill`, one `Composer` (field + round Send/Stop inside, + attach), one keyboard strategy (header drawn by the app, `KeyboardAvoidingView` offset 0). Rooms pass accent instead of a bot colour and may hide the attach button. Delete `keyboardOffset` once rooms draw the shared header.
 
-## K14. Frame (Steam Frame app in VR) — draft, Design to confirm
-The Frame app is the desktop build in a floating panel, 1280x800 (docs/FRAME.md). It uses the desktop layout and desktop sizes (K12), read at arm's length in a headset, so:
-- **Minimum text 12 px**, enforced for every screen by the `frame` layout posture (CI fails on visible text under 12 px; aria-hidden decorative miniatures like the theme previews are exempt). Body text stays 16/24 (desktop); nothing new below 13 for text people read in a row (preview, footnote, chip).
-- **Hit size >= 32 x 32** for every icon button and header control (the desktop rule, G10). A VR pointer is less exact than a mouse, so do not go below it; rows and menu items stay at their desktop heights (menu text 14). Not yet enforced by the `frame` posture (only the minimum text is); a follow-up if Design wants it.
-- The panel never exceeds 1280x800, so nothing may depend on a larger window. Zoom (Ctrl + / −) is the reader's tool for small text; do not shrink type to fit more.
-- Every UI change is checked at this posture like the iPhone and desktop: `node scripts/test-layout.mjs --only frame`.
+## K15. Voice controls (PROPOSED by Mobile, issue #84: needs Design PASS before it is locked)
+Bot chat only (the group chat has none). All three are `Icon`s from AppIcons (`mic`, `speaker`, `speaker-off`, `waves`; line icons, stroke 2) and every one has an `accessibilityLabel`.
+- **Mic**: takes Send's slot in the field (30 circle, desktop 32, same offset) when there is nothing to send and no reply running (Send and Stop win). Idle: no fill, `dim` icon. Held: filled with the Send colour, `onColor` icon, a 2 pt ring that grows with the microphone level. Press and hold to talk, release to send; a hold under 0.4 s sends nothing and says "Hold the mic and talk, then let go." Hidden while hands-free is on.
+- **Speaker** and **Hands-free**: the plus button's twins (36 phone, 44 desktop circle, `card` fill, 8 gap, level with the plus), right of it. On: 1.5 pt ring and icon in the bot's colour. While the bot is speaking the speaker shows `stop`; tapping it stops the voice. Hands-free turns the speaker on too.
+- **Status line**: one 12/16 `faint` line under the box (same spot as the Enter hint): Listening, Writing it down, Speaking, Hands-free, or the error in `bad` (tap to dismiss). Desktop, box not focused: "Hold Space to talk".
+- The bot's sprite plays `talking` while its reply is spoken.
+
+## K14. Frame (the 1280x800 VR panel; for #86)
+The Steam Frame app is the desktop build in a floating panel at 1280x800 CSS px (docs/FRAME.md). Same layout, same tokens; only the floors below are higher than desktop, because a panel in VR is read at a distance and pointed at with a ray that shakes. Mouse-only desktop keeps K12's 12/32.
+- **Text, at 100% zoom**: nothing under **14 px** (desktop's 12 is not allowed on the Frame: section headers, timestamps, chips, footnotes become 14). Message body and composer **16/24** (as desktop), row names 16/22 semibold, previews 14/20 dim. Never shrink text to make something fit; wrap or truncate instead.
+- **Hit targets**: every button, row, menu item and switch **at least 40 x 40 px**; primary actions (Send, Stop, Approve, Deny, the mic, the speaker toggle, hands-free) **44 x 44**. Header icon buttons 40 (desktop 32), icons stay 19 to 24. **8 px minimum between** neighbouring targets (so a shaking ray does not hit two).
+- **No hover-only anything.** What hover reveals (row actions, tooltips, the message menu) must also be reachable by click. Pressed state shows on pointer-down.
+- **Zoom is the reader's fix**: Ctrl + / Ctrl − / Ctrl 0 (docs/FRAME.md). Layouts must hold at 125% (1024 x 640 CSS px) and 150% (853 x 533) without clipping or overlap. Note `layoutClassFor` calls a window with a short side under 600 compact: at 150% the panel is 853 x 533 CSS px. Check which layout it gets before relying on two panes there (not tested on the device).
+- Contrast and the accent rule (K4) are unchanged in every theme; the rules for the WebXR office (angles, not pixels) live in `docs/design/vr-workspace/README.md`.
+- Guard (for the Frame PR): a layout fixture at 1280x800 that fails on any visible text under 14 px and any control under 40 x 40 (extends G10). Implemented as the `frame` posture of `scripts/test-layout.mjs` (`FRAME_MIN_TEXT` 14, `FRAME_MIN_TARGET` 40). Brennan's 12 px / 32 px are the absolute minimums; 14 / 40 is the standard.
 
 ## Guard tests Mobile should add (so drift fails CI)
 Plain Node/vitest source scans in the style of `test/headerItems.test.ts` (scan `app/` and `components/`). Each has a short allow-list of the shared file itself.

@@ -14,6 +14,9 @@ import { useBotLook } from '@/components/useBotLook';
 import { renameBot, useBotName } from '@/components/useBotName';
 import { useChatModel } from '@/components/useChatModel';
 import type { BotMeta } from '@/lib/manager';
+import { Menu } from '@/components/alert';
+import { DEFAULT_VOICE, VOICES, voiceLabel } from '@/lib/voice';
+import { VoiceApi } from '@/lib/voiceApi';
 import { mutePatch } from '@/lib/push';
 import { makeStyles, useTheme } from '@/components/theme';
 import { maxScale } from '@/lib/type';
@@ -41,7 +44,7 @@ export default function BotSheet() {
       const manager = await loadManager().catch(() => null);
       if (!manager || !live) return;
       manager.listProfiles().then((ps) => live && setJob(ps.find((p) => p.name === bot)?.description ?? ''), () => undefined);
-      manager.getMeta(bot).then((m: BotMeta) => live && setMuted(m.push?.muted === true), () => live && setMuted(false));
+      manager.getMeta(bot).then((m: BotMeta) => live && (setMuted(m.push?.muted === true), setVoiceName(m.voice)), () => live && setMuted(false));
     })();
     return () => {
       live = false;
@@ -65,6 +68,34 @@ export default function BotSheet() {
       setMessage((e as Error).message);
     }
   };
+
+  // Voice chat (#84): this bot's local text-to-speech voice. Kept in dork_bot (so it syncs) and applied to the bot's engine.
+  const [voice, setVoiceName] = useState<string | undefined>(undefined);
+  const pickVoice = (anchor?: { x: number; y: number }) =>
+    Menu.show(
+      'Voice',
+      [
+        ...VOICES.map((v) => ({
+          text: v.label,
+          icon: (v.id === (voice ?? DEFAULT_VOICE) ? 'check' : 'speaker') as IconName,
+          onPress: async () => {
+            const before = voice;
+            setVoiceName(v.id);
+            setMessage(null);
+            try {
+              const manager = await loadManager();
+              if (!manager) throw new Error('Connect to Hermes first.');
+              await new VoiceApi((path, method, body) => manager.api(path, method, body)).setVoice(bot, v.id);
+            } catch (e) {
+              setVoiceName(before);
+              setMessage((e as Error).message);
+            }
+          },
+        })),
+        { text: 'Cancel', style: 'cancel' as const },
+      ],
+      anchor,
+    );
 
   const tiles: { icon: IconName; label: string; path: Path }[] = [
     { icon: 'chats', label: 'Chats', path: '/chats/[bot]' },
@@ -103,6 +134,7 @@ export default function BotSheet() {
               right={<Switch value={!muted} onValueChange={(v) => void setNotifications(v)} accessibilityLabel={`Notifications from ${name}`} {...switchProps} />}
             />
           ) : null}
+          {muted !== null ? <GroupRow label="Voice" value={voiceLabel(voice)} chevron onPress={() => pickVoice()} accessibilityLabel={`Voice: ${voiceLabel(voice)}. Change voice`} /> : null}
           <GroupRow label="Rename" chevron onPress={() => renameBot(bot, name)} />
         </Group>
         {message ? <Text style={styles.message}>{message}</Text> : null}

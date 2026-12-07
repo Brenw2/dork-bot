@@ -37,6 +37,7 @@ import { liveRuns, liveRunsReady } from '@/components/liveRuns';
 import { keepWorking } from '@/components/busyWatch';
 import { leaveAction } from '@/lib/busy';
 import { Composer } from '@/components/Composer';
+import { useVoice } from '@/components/useVoice';
 import { Activity, ApprovalCard, DecisionChip, TypingRow } from '@/components/ChatStatus';
 import { mono } from '@/lib/theme';
 import { maxScale } from '@/lib/type';
@@ -213,7 +214,11 @@ function ChatThread({ bot, chat, maxWidth, inPane = false, list, focusAt, focusN
   }, [client, sessionId]);
 
   // Tell the rest of the app what this bot is doing, so its character animates everywhere.
-  const mood = moodFromChat(state);
+  // Voice chat (#84): hold-to-talk, spoken replies and hands-free. Its text goes out like a typed message (sendVoice, below).
+  const sendVoice = useRef<(text: string) => void>(() => undefined);
+  const voice = useVoice({ bot, enabled: !!client, onText: (t) => sendVoice.current(t) });
+  // While the reply is spoken the bot's sprite plays its talking animation.
+  const mood = voice.state.phase === 'speaking' ? 'talking' : moodFromChat(state);
   const firstMood = useRef(true);
   useEffect(() => {
     // Opening a chat while the bot is busy elsewhere (a terminal run, a routine, a reply left running):
@@ -250,10 +255,12 @@ function ChatThread({ bot, chat, maxWidth, inPane = false, list, focusAt, focusN
     setAttachError(null);
     pinned.current = true;
     startedAt.current = Date.now();
+    voice.bargeIn(); // a new message: the bot stops talking
     dispatch({ type: 'send', text, retry, images: images.map((im) => im.dataUrl) });
     const abort = new AbortController();
     abortRef.current = abort;
     let runId: string | null = null;
+    let replied = false;
     try {
       await client.ensureSession(sessionId);
       await client.chat(
@@ -266,6 +273,10 @@ function ChatThread({ bot, chat, maxWidth, inPane = false, list, focusAt, focusN
             liveRuns.start(bot, sessionId, runId);
           }
           if (event.type === 'finished') liveRuns.finish(sessionId);
+          if (event.type === 'completed') {
+            replied = true;
+            voice.replyDone(event.content); // spoken when the speaker is on
+          }
           dispatch({ type: 'event', event });
         },
         abort.signal,
@@ -286,6 +297,7 @@ function ChatThread({ bot, chat, maxWidth, inPane = false, list, focusAt, focusN
       } else dispatch({ type: 'failed', message: (e as Error).message, status: (e as HermesError).status, notSent: !runId && (e as HermesError).status === undefined });
     } finally {
       startedAt.current = liveRuns.get(sessionId)?.startedAt ?? 0;
+      if (!replied && !(runId && liveRuns.get(sessionId))) voice.replyDone(null); // no reply text came: nothing to speak
     }
   };
 
@@ -300,6 +312,12 @@ function ChatThread({ bot, chat, maxWidth, inPane = false, list, focusAt, focusN
     setAttachError(null);
     if (running && !remote) return setQueued((q) => [...q, { text, images }]);
     void submit(text, images);
+  };
+  // What was said into the mic goes out like a typed message (queued behind a running reply).
+  sendVoice.current = (text) => {
+    if (!client) return;
+    if (running && !remote) setQueued((q) => [...q, { text, images: [] }]);
+    else void submit(text, []);
   };
   // The reply is done: send what was queued behind it.
   useEffect(() => {
@@ -493,6 +511,7 @@ function ChatThread({ bot, chat, maxWidth, inPane = false, list, focusAt, focusN
           onAttachError={setAttachError}
           paneHeight={paneHeight}
           column={column}
+          voice={voice}
         />
       }
     >

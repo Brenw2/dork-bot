@@ -3,7 +3,8 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 export type IconName =
   | 'compose' | 'ellipsis' | 'chats' | 'sidebar' | 'back' | 'check' | 'search' | 'warning' | 'clock' | 'plug'
   | 'palette' | 'info' | 'trash' | 'pencil' | 'plus' | 'close'
-  | 'chevron' | 'chevron-down' | 'arrow-up' | 'arrow-down' | 'stop' | 'copy' | 'refresh';
+  | 'chevron' | 'chevron-down' | 'arrow-up' | 'arrow-down' | 'stop' | 'copy' | 'refresh'
+  | 'mic' | 'speaker' | 'speaker-off' | 'waves';
 
 /** The app's line icons (24 x 24 grid), drawn with react-native-svg so they look the same on the phone and the desktop. */
 export function Icon({ name, size = 24, color, stroke = 1.8 }: { name: IconName; size?: number; color: string; stroke?: number }) {
@@ -149,6 +150,33 @@ export function Icon({ name, size = 24, color, stroke = 1.8 }: { name: IconName;
           <Path d="M19.5 4v4.5H15" {...line} />
         </>
       );
+      break;
+    case 'mic':
+      body = (
+        <>
+          <Rect x={9} y={3} width={6} height={11} rx={3} {...line} />
+          <Path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" {...line} />
+        </>
+      );
+      break;
+    case 'speaker':
+      body = (
+        <>
+          <Path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" {...line} />
+          <Path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" {...line} />
+        </>
+      );
+      break;
+    case 'speaker-off':
+      body = (
+        <>
+          <Path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" {...line} />
+          <Path d="m16 9.5 5 5M21 9.5l-5 5" {...line} />
+        </>
+      );
+      break;
+    case 'waves':
+      body = <Path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" {...line} />;
       break;
   }
   return (

@@ -12,7 +12,9 @@ describe('Frame in CI', () => {
     expect(line).toContain('height: 800');
     expect(line).toContain('bridge: true');
     expect(line).toContain('minText: FRAME_MIN_TEXT');
-    expect(src).toMatch(/FRAME_MIN_TEXT = Number\(process\.env\.LAYOUT_FRAME_MIN_TEXT \?\? 12\)/);
+    expect(line).toContain('minTarget: FRAME_MIN_TARGET');
+    expect(src).toMatch(/FRAME_MIN_TEXT = Number\(process\.env\.LAYOUT_FRAME_MIN_TEXT \?\? 14\)/);
+    expect(src).toMatch(/FRAME_MIN_TARGET = Number\(process\.env\.LAYOUT_FRAME_MIN_TARGET \?\? 40\)/);
   });
 
   it('the layout job runs every posture (no --only) on every PR', () => {
@@ -37,6 +39,6 @@ describe('Frame in CI', () => {
 
   it('release docs have a Frame step', () => {
     expect(read('docs/TESTFLIGHT.md')).toContain('scripts/install-frame.sh frame');
-    expect(read('docs/design/UI-KIT.md')).toContain('Frame (Steam Frame app in VR)');
+    expect(read('docs/design/UI-KIT.md')).toContain('Frame (the 1280x800 VR panel');
   });
 });

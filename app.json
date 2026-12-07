@@ -51,7 +51,13 @@
           "microphonePermission": false
         }
       ],
-      "@bacons/apple-targets"
+      "@bacons/apple-targets",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Dork Bot listens while you hold the mic, and turns it into text for your bot."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

@@ -20,6 +20,7 @@ import { chromium } from 'playwright-core';
 import { NOTE_AT, ROUTINE_SCREENS } from './layout-routine.mjs';
 import { ROOM_DATA, ROOM_FIXED, ROOM_SCREENS, ROOM_SEEN, roomsMock } from './layout-rooms.mjs';
 import { PASTE_SCREENS } from './layout-paste.mjs';
+import { VOICE_SCREENS } from './layout-voice.mjs';
 import { USAGE_SCREENS } from './layout-usage.mjs';
 import { textScaleInit, typeScreens } from './layout-type.mjs';
 import { checkBanner, checkButtons, checkConnectorDetail, checkConnectors, checkErrorCard, checkErrorDetails, checkLook, checkNotSent, checkNotifications } from './layout-fixes-69.mjs';
@@ -36,8 +37,12 @@ const OUT = join(ROOT, 'artifacts', THEME ? `layout-${THEME}` : 'layout');
 const args = process.argv.slice(2);
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;
 
-// Smallest text (CSS px) the Frame panel may show. LAYOUT_FRAME_MIN_TEXT=0 turns the check off (to list the sizes in use).
-export const FRAME_MIN_TEXT = Number(process.env.LAYOUT_FRAME_MIN_TEXT ?? 12);
+// Smallest text (CSS px) the Frame panel may show: UI-KIT K14 (14 is the standard; Brennan's 12 is the absolute minimum).
+// LAYOUT_FRAME_MIN_TEXT=0 turns the check off (to list the sizes in use).
+export const FRAME_MIN_TEXT = Number(process.env.LAYOUT_FRAME_MIN_TEXT ?? 14);
+// Smallest hit box (CSS px, both sides) for a button, row or field on the Frame (K14; 32 is the absolute minimum).
+// LAYOUT_FRAME_MIN_TARGET=0 turns the check off.
+export const FRAME_MIN_TARGET = Number(process.env.LAYOUT_FRAME_MIN_TARGET ?? 40);
 // Phone-flow screens the Frame posture doesn't run (see the main loop).
 const FRAME_SKIP = /^(chat-streaming|chat-stream-pill|chat-stream-pill-tap|chat-streamed|select-text|select-text-long|routine-expanded|routine-touch-expanded|routine-touch-collapsed|routine-retap|chat-paste-chip|chat-approval-answered)$/;
 
@@ -67,7 +72,7 @@ export const POSTURES = {
   desktop: { width: 1280, height: 800, insets: { top: 0, right: 0, bottom: 0, left: 0 }, keepOut: [], roomsOnly: true },
   // The Steam Frame app (docs/FRAME.md): the desktop build in a floating VR panel at 1280x800. Every screen runs here, and the
   // audit also fails any visible text under FRAME_MIN_TEXT px (see docs/design/UI-KIT.md, Frame).
-  frame: { width: 1280, height: 800, insets: { top: 0, right: 0, bottom: 0, left: 0 }, keepOut: [], minText: FRAME_MIN_TEXT, bridge: true },
+  frame: { width: 1280, height: 800, insets: { top: 0, right: 0, bottom: 0, left: 0 }, keepOut: [], minText: FRAME_MIN_TEXT, minTarget: FRAME_MIN_TARGET, bridge: true },
 };
 
 const HERMES = 'https://hermes.test';
@@ -345,6 +350,8 @@ const SCREENS = [
   ...ROOM_SCREENS,
   // Card 30: the Paste photo chip.
   ...PASTE_SCREENS,
+  // Issue #84: the voice controls (scripts/layout-voice.mjs).
+  ...VOICE_SCREENS,
   // Fix 3: the message box with text in it (Send inside the field). Fixes 4 and 5: a reply on its way (see fakeHermes).
   { name: 'chat-typing', path: chatPath('assistant'), waitFor: 'Any time.', act: (page) => typeIn(page, 'assistant', 'what time is sunset'), check: checkComposer },
   { name: 'chat-thinking', extraBots: ['thinker'], path: chatPath('thinker'), waitFor: 'Any time.', act: async (page) => (await sendIn(page, 'thinker', 'what time is sunset'), page.getByLabel('Typing').first().waitFor()), check: checkThinking },
@@ -513,7 +520,7 @@ async function fakeHermes(route) {
 }
 
 // Runs in the page: every visible glyph box and control, checked against the posture's safe area and keep-outs.
-function audit({ insets, keepOut, fixed, seen, themed, minText }) {
+function audit({ insets, keepOut, fixed, seen, themed, minText, minTarget }) {
   const W = innerWidth;
   const H = innerHeight;
   const problems = [];
@@ -564,6 +571,13 @@ function audit({ insets, keepOut, fixed, seen, themed, minText }) {
   for (const el of document.querySelectorAll(CONTROLS)) {
     const r = shown(el) && visible(el, el.getBoundingClientRect());
     if (r) boxes.push({ kind: 'control', what: label(el), r });
+    // Frame posture: a VR ray is shaky, so every control needs a 40 x 40 box. Exempt: links (they flow with the words of a message, so a 40 px box doesn't apply), decorative (aria-hidden) controls, and a box cut short by the screen edge or a scrolling pane.
+    if (minTarget && r && onScreenY(r) && !el.closest('[aria-hidden="true"], [data-testid="theme-preview"]') && !(el.getAttribute('role') === 'link' || el.tagName === 'A')) {
+      const full = el.getBoundingClientRect();
+      const clipped = r.right - r.left < full.width - 0.5 || r.bottom - r.top < full.height - 0.5;
+      if (!clipped && (full.width < minTarget - 0.5 || full.height < minTarget - 0.5))
+        problems.push(`control "${label(el)}" is ${Math.round(full.width)} x ${Math.round(full.height)}px, under the Frame minimum of ${minTarget} x ${minTarget}px`);
+    }
   }
 
   for (const b of boxes) {
@@ -927,6 +941,20 @@ async function composerTest(browser, base) {
   };
   await page.waitForTimeout(300);
   const one = await measure();
+  // Issue #84: the voice controls at desktop size: speaker and hands-free are the plus button's 44 twins, the mic is
+  // a 32 circle in Send's place, and the "Hold Space to talk" hint shows while the box is not focused.
+  const vc = await page.evaluate(() => {
+    const q = (id) => document.querySelector(`[data-testid=${id}]`)?.getBoundingClientRect();
+    return { mic: q('composer-mic'), sp: q('composer-speaker'), hf: q('composer-handsfree'), field: q('composer-field'), hint: document.body.innerText.includes('Hold Space to talk') };
+  });
+  if (!vc.mic || !vc.sp || !vc.hf) problems.push('desktop voice controls are missing (mic, speaker, hands-free)');
+  else {
+    if (Math.round(vc.mic.width) !== 32 || Math.round(vc.mic.height) !== 32) problems.push(`desktop mic should be a 32 circle, got ${vc.mic.width}x${vc.mic.height}`);
+    if (Math.round(vc.sp.width) !== 44 || Math.round(vc.hf.width) !== 44) problems.push(`desktop speaker and hands-free should be 44 circles, got ${vc.sp.width} / ${vc.hf.width}`);
+    if (Math.abs(vc.field.left - vc.hf.right - 8) > 1) problems.push(`hands-free to field gap should be 8, got ${vc.field.left - vc.hf.right}`);
+    if (vc.mic.right > vc.field.right + 0.5 || vc.mic.left < vc.field.left) problems.push('desktop mic is not inside the field');
+  }
+  if (!vc.hint) problems.push('desktop should hint "Hold Space to talk" while the box is not focused');
   await box.fill(lines(1));
   const m1 = await settled();
   await box.fill(lines(5));
@@ -960,6 +988,15 @@ async function composerTest(browser, base) {
   const after = await measure();
   check(Math.abs(after.h - 44) < 1, `box should go back to one line after Send, got ${after.h}`);
   await page.screenshot({ path: join(OUT, 'desktop--composer.png') });
+  // Issue #84: Space held (box not focused) starts listening. The page has no Hermes sign-in, so after "Listening" the
+  // status line says why it can't go on: either way the status line shows, which proves the key is wired.
+  await page.evaluate(() => document.activeElement?.blur?.());
+  await page.keyboard.down(' ');
+  await page.getByTestId('composer-voice-status').waitFor({ timeout: 5000 }).catch(() => problems.push('holding Space (box not focused) did not start voice chat'));
+  await page.keyboard.up(' ');
+  const typedSpace = await box.inputValue();
+  check(typedSpace.trim() === '', `Space with the box unfocused must not type into it, got ${JSON.stringify(typedSpace)}`);
+  await page.screenshot({ path: join(OUT, 'desktop--composer-voice-key.png') });
   await context.close();
   console.log(`${problems.length ? 'FAIL' : 'ok  '} desktop 1280x800 composer (1 line ${m1.h}, 5 lines ${m5.h}, 30 lines ${m30.h}, cap ${cap}, after send ${after.h})`);
   for (const p of problems) console.log(`       - ${p}`);
@@ -974,10 +1011,11 @@ const RED = 'rgb(240, 106, 106)';
 
 // The desktop app's bridge (what desktop/preload.cjs gives the page): requests go through the page's own fetch (Playwright
 // answers them), values live in localStorage. Runs in the page, so it can't use anything from this file.
-function desktopBridgeInit() {
+function desktopBridgeInit(arch) {
   let listener = () => {};
   globalThis.dorkDesktop = {
     platform: 'linux',
+    arch,
     onFetchEvent: (fn) => (listener = fn),
     fetchAbort: () => {},
     fetchStart: async (id, url, init) => {
@@ -1323,7 +1361,7 @@ async function main() {
         },
         { insets: shape.insets, store: seedFor(screen), bridge: !!shape.bridge },
       );
-      if (shape.bridge) await page.addInitScript(desktopBridgeInit);
+      if (shape.bridge) await page.addInitScript(desktopBridgeInit, posture === 'frame' ? 'arm64' : 'x64');
       if (screen.rooms) await page.addInitScript(roomsMock, { data: ROOM_DATA[screen.rooms] });
       if (screen.textScale) await page.addInitScript(textScaleInit, { scale: screen.textScale });
       await page.route(`${HERMES}/**`, fakeHermes);
@@ -1349,6 +1387,7 @@ async function main() {
           seen: SEEN[screen.name] ?? [],
           themed: !!THEME,
           minText: shape.minText ?? 0,
+          minTarget: shape.minTarget ?? 0,
         });
         // The per-screen checks measure Classic's locked numbers (radius 12, #1A1C20, 600 weight...). In another theme they
         // would only report that the theme isn't Classic, so a themed run keeps the generic audit (overflow, keep-outs,

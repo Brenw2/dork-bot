@@ -8,7 +8,7 @@ The app reaches Hermes over Tailscale like the phone (`https://b-lab.<tailnet>.t
 
 ## How the Frame is checked
 
-- **CI, every PR:** the `layout` job has a `frame` posture (`node scripts/test-layout.mjs --only frame`): every screen at 1280x800 with the desktop bridge, failing on text or controls off screen and on any visible text under 12 px (`LAYOUT_FRAME_MIN_TEXT`). Screenshots are in the `layout-screenshots` artifact as `frame--*.png`.
+- **CI, every PR:** the `layout` job has a `frame` posture (`node scripts/test-layout.mjs --only frame`): every screen at 1280x800 with the desktop bridge, failing on text or controls off screen and on any visible text under 14 px and any control under 40 x 40 px (`LAYOUT_FRAME_MIN_TEXT`, `LAYOUT_FRAME_MIN_TARGET`; K14 in docs/design/UI-KIT.md). 14/40 is the standard; Brennan's 12/32 are the absolute minimums. Screenshots are in the `layout-screenshots` artifact as `frame--*.png`.
 - **CI, every PR and every push to main:** the `desktop-arm64` job builds the AppImage (artifact `dork-bot-arm64-appimage`). Nothing is published.
 - Sizes for VR: docs/design/UI-KIT.md, Frame.
 

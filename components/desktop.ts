@@ -2,6 +2,8 @@
 // browser (the layout tests). Screens check `isDesktop` for desktop-only touches.
 export interface DesktopBridge {
   platform: string;
+  /** process.arch ('arm64' on the Steam Frame build). */
+  arch?: string;
   fetchStart(id: string, url: string, init: { method?: string; headers?: Record<string, string>; body?: string }): Promise<{ status: number; ok: boolean }>;
   fetchAbort(id: string): void;
   onFetchEvent(fn: (id: string, kind: 'chunk' | 'end' | 'error', data?: Uint8Array | string) => void): void;
