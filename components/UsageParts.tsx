@@ -7,6 +7,7 @@ import { Icon } from '@/components/AppIcons';
 import { Button } from '@/components/Buttons';
 import { BotAvatar } from '@/components/BotSprite';
 import { isDesktop } from '@/components/desktop';
+import { isFrame } from '@/components/frameFloors';
 import { useBotName } from '@/components/useBotName';
 import {
   DAY_CHOICES,
@@ -568,11 +569,12 @@ export function DailyChart({ u, color, now }: { u: BotUsage; color: string; now:
           ))}
         </View>
       </View>
-      <View style={[styles.axisRow, { marginRight: 36, height: scaled(16, fontScale, maxScale.chrome) }]}>
+      <View style={[styles.axisRow, { marginRight: 36, height: Math.max(scaled(16, fontScale, maxScale.chrome), isFrame ? 22 : 0) }]}>
         {labels.map((l, k) => (
           <Text
             key={`${l.index}-${l.text}`}
-            style={[styles.axis, { position: 'absolute', left: Math.max(0, Math.min(plotW - 40, l.index * slot + slot / 2 - 20)), width: 40, textAlign: 'center' }]}
+            numberOfLines={1}
+            style={[styles.axis, { position: 'absolute', left: Math.max(0, Math.min(plotW - 56, l.index * slot + slot / 2 - 28)), width: 56, textAlign: 'center' }]}
             maxFontSizeMultiplier={maxScale.chrome}
           >
             {l.text}

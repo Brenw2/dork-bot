@@ -37,6 +37,15 @@ const OUT = join(ROOT, 'artifacts', THEME ? `layout-${THEME}` : 'layout');
 const args = process.argv.slice(2);
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;
 
+// Smallest text (CSS px) the Frame panel may show: UI-KIT K14 (14 is the standard; Brennan's 12 is the absolute minimum).
+// LAYOUT_FRAME_MIN_TEXT=0 turns the check off (to list the sizes in use).
+export const FRAME_MIN_TEXT = Number(process.env.LAYOUT_FRAME_MIN_TEXT ?? 14);
+// Smallest hit box (CSS px, both sides) for a button, row or field on the Frame (K14; 32 is the absolute minimum).
+// LAYOUT_FRAME_MIN_TARGET=0 turns the check off.
+export const FRAME_MIN_TARGET = Number(process.env.LAYOUT_FRAME_MIN_TARGET ?? 40);
+// Phone-flow screens the Frame posture doesn't run (see the main loop).
+const FRAME_SKIP = /^(chat-streaming|chat-stream-pill|chat-stream-pill-tap|chat-streamed|select-text|select-text-long|routine-expanded|routine-touch-expanded|routine-touch-collapsed|routine-retap|chat-paste-chip|chat-approval-answered)$/;
+
 export const POSTURES = {
   iphone: { width: 402, height: 874, insets: { top: 62, right: 0, bottom: 34, left: 0 }, keepOut: [] },
   'duo-closed': {
@@ -61,6 +70,9 @@ export const POSTURES = {
   },
   // A wide desktop window (two panes). Only the group chat screens (card 8, comps g1..g6 --desktop), the routine cards (card 24) and the usage screens (card 25) run here.
   desktop: { width: 1280, height: 800, insets: { top: 0, right: 0, bottom: 0, left: 0 }, keepOut: [], roomsOnly: true },
+  // The Steam Frame app (docs/FRAME.md): the desktop build in a floating VR panel at 1280x800. Every screen runs here, and the
+  // audit also fails any visible text under FRAME_MIN_TEXT px (see docs/design/UI-KIT.md, Frame).
+  frame: { width: 1280, height: 800, insets: { top: 0, right: 0, bottom: 0, left: 0 }, keepOut: [], minText: FRAME_MIN_TEXT, minTarget: FRAME_MIN_TARGET, bridge: true },
 };
 
 const HERMES = 'https://hermes.test';
@@ -366,7 +378,7 @@ SCREENS.push(...typeScreens(SCREENS, ['bots', 'chat', 'chat-rich', 'chat-routine
 function chatPath(bot) {
   return (p) => (p === 'duo-open-landscape' ? `/?bot=${bot}` : `/chat/${bot}`);
 }
-const typeIn = async (page, bot, text) => page.getByLabel(`Message ${bot}`).fill(text);
+const typeIn = async (page, bot, text) => page.getByLabel(`Message ${bot}`).filter({ visible: true }).first().fill(text);
 // Send a message (Enter sends on the web) and wait for what the reply should show.
 function resetScroller() {
   scrollerGate = new Promise((r) => (releaseScroller = r));
@@ -389,8 +401,9 @@ async function scrollUpThenStream(page) {
 
 async function sendIn(page, bot, text, wait) {
   await typeIn(page, bot, text);
-  await page.getByLabel(`Message ${bot}`).press('Enter');
-  if (wait) await page.getByText(wait, { exact: false }).first().waitFor({ timeout: 15_000 });
+  await page.getByLabel(`Message ${bot}`).filter({ visible: true }).first().press('Enter');
+  // A wide window keeps a hidden copy of the screen in the page (0 x 0), and it can come first in the DOM: wait for the visible match, or this times out on a card that is plainly there.
+  if (wait) await page.getByText(wait, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 15_000 });
 }
 
 // Theme switch mid-stream: send, let the partial reply show, type a draft, and tag the reply's text node and the message
@@ -508,7 +521,7 @@ async function fakeHermes(route) {
 }
 
 // Runs in the page: every visible glyph box and control, checked against the posture's safe area and keep-outs.
-function audit({ insets, keepOut, fixed, seen, themed }) {
+function audit({ insets, keepOut, fixed, seen, themed, minText, minTarget }) {
   const W = innerWidth;
   const H = innerHeight;
   const problems = [];
@@ -547,12 +560,36 @@ function audit({ insets, keepOut, fixed, seen, themed }) {
     range.selectNodeContents(n);
     for (const raw of range.getClientRects()) {
       const r = visible(n.parentElement, raw);
-      if (r) boxes.push({ kind: 'text', what: n.textContent.trim().slice(0, 60), r, raw });
+      if (r) boxes.push({ kind: 'text', what: n.textContent.trim().slice(0, 60), r, raw, size: parseFloat(getComputedStyle(n.parentElement).fontSize), decorative: !!n.parentElement.closest('[aria-hidden="true"], [data-testid="theme-preview"]') || /^[^a-z0-9]$/i.test(n.textContent.trim()) });
+    }
+  }
+  // Frame posture: text must stay readable in VR. Exempt: the theme preview miniatures in Appearance, and a lone symbol inside an icon badge (the "!" of Not sent).
+  if (minText) {
+    for (const b of boxes)
+      if (b.kind === 'text' && b.size < minText && onScreenY(b.r) && !b.decorative)
+        problems.push(`text "${b.what}" is ${b.size}px, under the Frame minimum of ${minText}px`);
+  }
+  // Theme miniatures are pictures, so they skip the Frame floors and draw at true size. They must still hold: nothing may leave its box.
+  for (const box of document.querySelectorAll('[data-testid="theme-preview"]')) {
+    const pr = box.getBoundingClientRect();
+    for (const el of box.querySelectorAll('*')) {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height && (r.left < pr.left - 1 || r.right > pr.right + 1 || r.top < pr.top - 1 || r.bottom > pr.bottom + 1))
+        problems.push(`theme preview "${(el.textContent || el.tagName).trim().slice(0, 30)}" leaves its ${Math.round(pr.width)} x ${Math.round(pr.height)} box`);
+      if (minText && el.children.length === 0 && el.textContent.trim() && parseFloat(getComputedStyle(el).fontSize) >= minText)
+        problems.push(`theme preview "${el.textContent.trim().slice(0, 30)}" was raised to the Frame floor; pictures draw at true size`);
     }
   }
   for (const el of document.querySelectorAll(CONTROLS)) {
     const r = shown(el) && visible(el, el.getBoundingClientRect());
     if (r) boxes.push({ kind: 'control', what: label(el), r });
+    // Frame posture: a VR ray is shaky, so every control needs a 40 x 40 box. Exempt: links (they flow with the words of a message, so a 40 px box doesn't apply), decorative (aria-hidden) controls, and a box cut short by the screen edge or a scrolling pane.
+    if (minTarget && r && onScreenY(r) && !el.closest('[aria-hidden="true"], [data-testid="theme-preview"]') && !(el.getAttribute('role') === 'link' || el.tagName === 'A')) {
+      const full = el.getBoundingClientRect();
+      const clipped = r.right - r.left < full.width - 0.5 || r.bottom - r.top < full.height - 0.5;
+      if (!clipped && (full.width < minTarget - 0.5 || full.height < minTarget - 0.5))
+        problems.push(`control "${label(el)}" is ${Math.round(full.width)} x ${Math.round(full.height)}px, under the Frame minimum of ${minTarget} x ${minTarget}px`);
+    }
   }
 
   for (const b of boxes) {
@@ -984,6 +1021,34 @@ async function composerTest(browser, base) {
 const PHONE = POSTURES.iphone;
 const RED = 'rgb(240, 106, 106)';
 
+// The desktop app's bridge (what desktop/preload.cjs gives the page): requests go through the page's own fetch (Playwright
+// answers them), values live in localStorage. Runs in the page, so it can't use anything from this file.
+function desktopBridgeInit(arch) {
+  let listener = () => {};
+  globalThis.dorkDesktop = {
+    platform: 'linux',
+    arch,
+    onFetchEvent: (fn) => (listener = fn),
+    fetchAbort: () => {},
+    fetchStart: async (id, url, init) => {
+      const res = await fetch(url, init);
+      const buf = new Uint8Array(await res.arrayBuffer());
+      setTimeout(() => {
+        listener(id, 'chunk', buf);
+        listener(id, 'end');
+      }, 0);
+      return { status: res.status, ok: res.ok };
+    },
+    storeGet: async (k) => localStorage.getItem(`dorkbot.${k}`),
+    storeSet: async (k, v) => localStorage.setItem(`dorkbot.${k}`, v),
+    storeDelete: async (k) => localStorage.removeItem(`dorkbot.${k}`),
+    storeBackend: async () => 'test',
+    openAuth: async () => {},
+    closeAuth: () => {},
+    message: async () => ({ response: 0, checked: false }),
+  };
+}
+
 async function uiPage(browser, base, { desktop, shape = PHONE, viewport, extraBots, paired = true } = {}) {
   const context = await browser.newContext({ viewport: viewport ?? { width: shape.width, height: shape.height }, deviceScaleFactor: 2, reducedMotion: FIXED_CLOCK ? 'reduce' : 'no-preference' });
   await fixClock(context);
@@ -994,34 +1059,10 @@ async function uiPage(browser, base, { desktop, shape = PHONE, viewport, extraBo
     ({ insets, store, desktop }) => {
       if (!desktop) globalThis.__DORK_TEST_INSETS__ = insets;
       for (const [k, v] of Object.entries(store)) localStorage.setItem(`dorkbot.${k}`, v);
-      if (desktop) {
-        // The desktop app's bridge: requests go through the page's own fetch (Playwright answers them), values live in localStorage.
-        let listener = () => {};
-        globalThis.dorkDesktop = {
-          platform: 'linux',
-          onFetchEvent: (fn) => (listener = fn),
-          fetchAbort: () => {},
-          fetchStart: async (id, url, init) => {
-            const res = await fetch(url, init);
-            const buf = new Uint8Array(await res.arrayBuffer());
-            setTimeout(() => {
-              listener(id, 'chunk', buf);
-              listener(id, 'end');
-            }, 0);
-            return { status: res.status, ok: res.ok };
-          },
-          storeGet: async (k) => localStorage.getItem(`dorkbot.${k}`),
-          storeSet: async (k, v) => localStorage.setItem(`dorkbot.${k}`, v),
-          storeDelete: async (k) => localStorage.removeItem(`dorkbot.${k}`),
-          storeBackend: async () => 'test',
-          openAuth: async () => {},
-          closeAuth: () => {},
-          message: async () => ({ response: 0, checked: false }),
-        };
-      }
     },
     { insets: shape.insets, store: seedFor({ paired, extraBots }), desktop: !!desktop },
   );
+  if (desktop) await page.addInitScript(desktopBridgeInit);
   await page.route(`${HERMES}/**`, fakeHermes);
   await page.route(`${ADMIN}/**`, fakeHermes);
   return { context, page, errors };
@@ -1317,18 +1358,22 @@ async function main() {
     for (const screen of SCREENS) {
       if (screen.postures && !screen.postures.includes(posture)) continue;
       if (shape.roomsOnly && !screen.name.startsWith('room-') && !screen.name.startsWith('routine-') && !screen.name.startsWith('usage')) continue;
+      // Screens scripted for a phone's touch/selection flow (the iOS selection bar, fills that match both the list and the chat
+      // pane of a wide window): the desktop composer and select-text tests below cover those flows on the desktop build.
+      if (shape.bridge && FRAME_SKIP.test(screen.name)) continue;
       const context = await browser.newContext({ viewport: { width: shape.width, height: shape.height }, deviceScaleFactor: 2, hasTouch: !!screen.touch, reducedMotion: FIXED_CLOCK || screen.reducedMotion ? 'reduce' : 'no-preference' });
       await fixClock(context);
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await page.addInitScript(
-        ({ insets, store }) => {
-          globalThis.__DORK_TEST_INSETS__ = insets;
+        ({ insets, store, bridge }) => {
+          if (!bridge) globalThis.__DORK_TEST_INSETS__ = insets;
           for (const [k, v] of Object.entries(store)) localStorage.setItem(`dorkbot.${k}`, v);
         },
-        { insets: shape.insets, store: seedFor(screen) },
+        { insets: shape.insets, store: seedFor(screen), bridge: !!shape.bridge },
       );
+      if (shape.bridge) await page.addInitScript(desktopBridgeInit, posture === 'frame' ? 'arm64' : 'x64');
       if (screen.rooms) await page.addInitScript(roomsMock, { data: ROOM_DATA[screen.rooms] });
       if (screen.textScale) await page.addInitScript(textScaleInit, { scale: screen.textScale });
       await page.route(`${HERMES}/**`, fakeHermes);
@@ -1339,7 +1384,8 @@ async function main() {
       let problems;
       try {
         await page.goto(base + path);
-        await page.getByText(screen.waitFor, { exact: false }).first().waitFor({ timeout: 15_000 });
+        // A wide window keeps the screen behind (the bot list, with the same last-message preview) in the page, hidden: wait for the visible match.
+        await page.getByText(screen.waitFor, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 15_000 });
         if (screen.click) await page.getByLabel(screen.click).first().click();
         for (const l of screen.clickAll ?? []) await page.getByLabel(l, { exact: true }).first().click();
         if (screen.fill) await page.getByLabel(screen.fill[0]).fill(screen.fill[1]);
@@ -1349,16 +1395,20 @@ async function main() {
         problems = await page.evaluate(audit, {
           insets: shape.insets,
           keepOut: shape.keepOut,
-          fixed: FIXED[screen.name] ?? [],
+          fixed: shape.bridge ? [] : FIXED[screen.name] ?? [], // the phone safe-area/home-indicator reach checks don't apply to a desktop window
           seen: SEEN[screen.name] ?? [],
           themed: !!THEME,
+          minText: shape.minText ?? 0,
+          minTarget: shape.minTarget ?? 0,
         });
         // The per-screen checks measure Classic's locked numbers (radius 12, #1A1C20, 600 weight...). In another theme they
         // would only report that the theme isn't Classic, so a themed run keeps the generic audit (overflow, keep-outs,
         // hit areas, page errors) and the checks marked anyTheme.
-        if (!THEME && screen.name === 'chat') problems.push(...(await page.evaluate(measureTranscript)));
-        if (!THEME && screen.name === 'chats') problems.push(...(await page.evaluate(measureChats)));
-        if (screen.check && (!THEME || screen.anyTheme)) problems.push(...(await screen.check(page, posture)));
+        // The Frame posture is the desktop build: Classic's phone-locked numbers (50 tall buttons, 17/22 bubble text) don't apply,
+        // so it runs the generic audit (overflow, hit areas, minimum text size) only.
+        if (!THEME && !shape.bridge && screen.name === 'chat') problems.push(...(await page.evaluate(measureTranscript)));
+        if (!THEME && !shape.bridge && screen.name === 'chats') problems.push(...(await page.evaluate(measureChats)));
+        if (screen.check && !shape.bridge && (!THEME || screen.anyTheme)) problems.push(...(await screen.check(page, posture)));
       } catch (e) {
         problems = [`didn't render: ${e.message.split('\n')[0]}`];
       }

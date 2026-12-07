@@ -1,4 +1,5 @@
 import '@/components/webStyles';
+import '@/components/frameFloors';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
