@@ -11,6 +11,7 @@ import { BOT_COLORS, CANVAS, FRAME_MS, characterFor, frameSpec, looksOf, renderF
 import { WorkList, type WorkItem } from '@/lib/work';
 import { BUBBLE_MS, bubbleText, monitorState, parseHash } from './session';
 import { DESKS, PADS, START, routeByName, seated, targetAt, unseated, world, yawToward, type Pad } from './layout';
+import { PANEL, PANEL_BUTTONS, createAmbient, panelHit, stepVolume, type PanelButton } from './ambient';
 import { buildOffice, canvasTex, drawSign, plane, type CanvasTex, type DeskParts } from './office';
 
 const STORE = 'dorkbot.vr';
@@ -138,6 +139,87 @@ function showToast(text: string, bad: boolean) {
   toast.visible = true;
   toastUntil = performance.now() + 6000;
 }
+
+// ---- ambient office noise (#95): made in the page, starts at the first gesture, ducks under voice
+const ambient = createAmbient();
+const soundBtn = $<HTMLButtonElement>('sound');
+const volumeEl = $<HTMLInputElement>('volume');
+const panelTex = canvasTex(PANEL.w, PANEL.h);
+const soundPanel = plane(0.9, 0.3, panelTex.tex, true); // 0.9 m x 0.3 m: buttons 0.17 m tall, about 9 degrees at 1.1 m
+scene.add(soundPanel);
+function drawPanel() {
+  const p = ambient.prefs();
+  const { ctx } = panelTex;
+  ctx.clearRect(0, 0, PANEL.w, PANEL.h);
+  ctx.fillStyle = '#F4F1E8';
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.roundRect(4, 4, PANEL.w - 8, PANEL.h - 8, 28);
+  ctx.fill();
+  ctx.stroke();
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  const btn = (k: keyof typeof PANEL_BUTTONS, label: string, fill: string, ink: string) => {
+    const b = PANEL_BUTTONS[k];
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.roundRect(b.x, b.y, b.w, b.h, 22);
+    ctx.fill();
+    ctx.fillStyle = ink;
+    ctx.font = '700 64px system-ui, sans-serif';
+    ctx.fillText(label, b.x + b.w / 2, b.y + b.h / 2 + 3);
+  };
+  btn('toggle', p.on ? 'Sound on' : 'Sound off', p.on ? accent : '#d6d2c6', p.on ? '#000' : '#16161a');
+  btn('down', '−', '#d6d2c6', '#16161a');
+  btn('up', '+', '#d6d2c6', '#16161a');
+  ctx.fillStyle = '#16161a';
+  ctx.font = '700 56px system-ui, sans-serif';
+  ctx.fillText(`${Math.round(p.volume * 100)}%`, 534, 128);
+  panelTex.tex.needsUpdate = true;
+}
+function syncSound() {
+  const p = ambient.prefs();
+  soundBtn.textContent = p.on ? 'Sound on' : 'Sound off';
+  soundBtn.setAttribute('aria-pressed', String(p.on));
+  volumeEl.value = String(Math.round(p.volume * 100));
+  drawPanel();
+}
+ambient.onChange(syncSound);
+syncSound();
+// the panel stands low and to the right of where you are, facing you; it moves only when you go somewhere new
+function placePanel() {
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  dir.y = 0;
+  if (dir.lengthSq() < 1e-6) dir.set(0, 0, -1);
+  dir.normalize();
+  const head = new THREE.Vector3();
+  camera.getWorldPosition(head);
+  const right = new THREE.Vector3(-dir.z, 0, dir.x);
+  soundPanel.position.set(head.x + dir.x * 1.1 + right.x * 0.55, head.y - 0.7, head.z + dir.z * 1.1 + right.z * 0.55);
+  soundPanel.lookAt(head.x, soundPanel.position.y, head.z);
+}
+placePanel();
+function pressPanel(k: PanelButton) {
+  ambient.start();
+  const p = ambient.prefs();
+  if (k === 'toggle') ambient.setOn(!p.on);
+  else ambient.setVolume(stepVolume(p.volume, k === 'up' ? 1 : -1));
+}
+/** A ray (already set on `ray`) against the panel; returns the button under it. */
+function panelUnderRay(): PanelButton | null {
+  const h = ray.intersectObject(soundPanel, false)[0];
+  if (!h?.uv) return null;
+  return panelHit(h.uv.x * PANEL.w, (1 - h.uv.y) * PANEL.h);
+}
+soundBtn.addEventListener('click', () => pressPanel('toggle'));
+volumeEl.addEventListener('input', () => {
+  ambient.start();
+  ambient.setVolume(Number(volumeEl.value) / 100);
+});
+// browsers only allow sound after a gesture: the first click, key or trigger starts it
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => ambient.start(), { capture: true });
 
 function wrap(ctx: CanvasRenderingContext2D, text: string, width: number, maxLines: number): string[] {
   const out: string[] = [];
@@ -293,6 +375,9 @@ function tick(now: number) {
     for (const o of [b.sprite, b.bubble]) o.lookAt(camPos.x, o.position.y, camPos.z); // turns to you
   }
   if (toast.visible && now > toastUntil) toast.visible = false;
+  camera.getWorldPosition(camPos);
+  camera.getWorldDirection(camDir);
+  ambient.update({ x: camPos.x, z: -camPos.z }, camPos, camDir);
   renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(tick);
@@ -314,6 +399,7 @@ function teleportTo(pad: Pad) {
     camera.rotation.set(0, 0, 0);
     rig.rotation.set(0, yaw, 0);
   } // in the headset the head keeps its own heading: no forced turns
+  placePanel();
   aimed = null; // a new place, a new target: don't carry over what you faced at the last pad
   aimedSince = performance.now();
   const t = currentTarget();
@@ -350,6 +436,8 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   drag = null;
   if (!clicked) return;
   ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
+  const button = panelUnderRay();
+  if (button) return pressPanel(button);
   const p = padHit();
   if (p) teleportTo(p);
 });
@@ -364,6 +452,9 @@ for (const i of [0, 1]) {
     const m = new THREE.Matrix4().extractRotation(c.matrixWorld);
     ray.ray.origin.setFromMatrixPosition(c.matrixWorld);
     ray.ray.direction.set(0, 0, -1).applyMatrix4(m);
+    ambient.start(); // the trigger is a gesture
+    const button = panelUnderRay();
+    if (button) return pressPanel(button);
     const p = padHit();
     if (p) return teleportTo(p);
     talkingController = c;
@@ -419,6 +510,7 @@ async function startTalk() {
     rec.ondataavailable = (e: BlobEvent) => e.data.size && chunks.push(e.data);
     rec.start();
     recording = true;
+    ambient.duck('talk', true);
     talkBtn.classList.add('on');
     say(target ? `Listening to ${bots.get(target)?.name}… release to send.` : 'Listening… say a bot’s name first, or face a bot.');
   } catch (e) {
@@ -429,6 +521,7 @@ async function startTalk() {
 async function stopTalk() {
   if (!recording || !rec) return;
   recording = false;
+  ambient.duck('talk', false);
   talkBtn.classList.remove('on');
   const r = rec;
   const done = new Promise<void>((ok) => (r.onstop = () => ok()));
@@ -491,6 +584,7 @@ async function speakAndShow(b: Bot, reply: string) {
     if (!url) throw new Error('Hermes sent no audio.');
     voice = new Audio(url);
     b.talking = true;
+    ambient.duck('voice', true);
     await new Promise<void>((ok, no) => {
       voice!.onended = () => ok();
       voice!.onerror = () => no(new Error('That audio could not be played.'));
@@ -499,6 +593,7 @@ async function speakAndShow(b: Bot, reply: string) {
   } catch (e) {
     say(`Voice: ${e instanceof Error ? e.message : e}`, true); // the text still shows
   }
+  ambient.duck('voice', false);
   b.talking = false;
   showBubble(b, reply, BUBBLE_MS);
 }
@@ -522,6 +617,7 @@ async function setupVr() {
       await ensureMic().catch(() => undefined); // ask for the mic now: a prompt can't show inside the headset view
       const session = await xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
       await renderer.xr.setSession(session);
+      placePanel();
       say('In VR. Point at a purple ring and pull the trigger to go there.');
     } catch (e) {
       say(`VR: ${e instanceof Error ? e.message : e}`, true);
