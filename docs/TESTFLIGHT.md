@@ -45,6 +45,7 @@ Minutes: the free plan's 2,000 minutes a month (macOS billed at 10x) apply to pr
 
 ## Release log
 
+- 0.11.0 (build 17): voice chat with bots, the VR office on the Steam Frame with ambient noise, and the Frame as a first-class platform at 14px text and 40px targets. New version, new build number. Not built yet.
 - 0.10.1 (build 16): Select Text shows the whole message (card 34, #75). Same version, new build number. Not built yet.
 - 0.10.1 (build 15): Dynamic Type, so text follows the system text size (card 33, #70), and the Terminal (#71), Paper (#72) and Arcade (#73) themes in the Appearance sheet. Same version, new build number. Not built yet.
 - 0.10.1 (build 14): photo paste into chat (card 30, #65), select part of a message (card 32, #67), uniform UI kit across screens (card 31, #66, #68), theme plumbing + Appearance sheet, Classic only (#64). Same version, new build number. Not built yet.

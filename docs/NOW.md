@@ -14,6 +14,7 @@ Last updated: 2026-11-13
 - **0.10.1 (14)**: photo paste into chat (30), select part of a message (32), uniform UI kit across screens (31), theme plumbing + Appearance sheet, Classic only (#64); release PR open, not built yet (Chief runs the release after merge).
 - **0.10.1 (15)**: Dynamic Type, text follows the system size (card 33, #70), plus Terminal (#71), Paper (#72) and Arcade (#73) themes in the Appearance sheet; release PR open, not built yet (Chief runs the release after merge).
 - **0.10.1 (16)**: Select Text shows the whole message (card 34, #75); release PR open, not built yet (Chief runs the release after merge).
+- **0.11.0 (17)**: voice chat with bots, the VR office on the Steam Frame with ambient noise, and the Frame as a first-class platform with 14px text and 40px touch targets; release PR open, not built yet (Chief runs the release after merge).
 - Bot manager: `hermes serve` as the user service `dork-bot-hermes-serve` at `:8443` behind Hermes's login.
 - Models: assistant on Dork (gemma4:31b), chief on Sonnet 5.5 (Anthropic), checked 2026-11-04 evening. Any model is fine now: New bot clones assistant whatever model it's on (the Dork-only rule is gone, Brennan's call).
 - Hermes chat accepts images inline (`message: [{type: text}, {type: image_url, image_url: {url: data:…}}]`, 10 MB request limit; probe: chief read "BLUE 42" from a PNG in 2 s). History keeps them as `[Image attached at: <profile>/cache/documents/native-inputs/…]`. gemma4:31b reports vision.

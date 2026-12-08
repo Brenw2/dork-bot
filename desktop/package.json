@@ -1,7 +1,7 @@
 {
   "name": "dork-bot-desktop",
   "productName": "Dork Bot",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "description": "Dork Bot for the Linux desktop (the app's web build in Electron).",
   "desktopName": "dork-bot.desktop",
   "private": true,
