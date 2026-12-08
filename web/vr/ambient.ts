@@ -70,14 +70,28 @@ export const EVERY = {
 } as const;
 
 // ---- the control panel drawn in the room (hit-tested by the pointer / controller ray)
-export const PANEL = { w: 768, h: 256 };
-export type PanelButton = 'toggle' | 'down' | 'up';
-/** Canvas pixels. Every button is 176 px tall of 256: 0.17 m on the 0.3 m panel, about 9 degrees at 1.1 m (floor is 3.6). */
+export const PANEL = { w: 768, h: 304 };
+/** The panel in metres: 0.9 m wide, the height follows the canvas (the same scale on both axes). */
+export const PANEL_METRES = { w: 0.9, h: (0.9 * PANEL.h) / PANEL.w };
+export type PanelButton = 'toggle' | 'down' | 'up' | 'close';
+/**
+ * Canvas pixels (768 px = 0.9 m). Controls are 176 px tall (0.2 m, about 10 degrees at 1.1 m; the floor is 3.6) and the
+ * close button 84 px (0.1 m, about 5 degrees). K14 (docs/design/UI-KIT.md): 44 px buttons, 14 px text, 8 px between
+ * neighbouring targets; the canvas is drawn at a larger size than the CSS px they count in, so these only go up.
+ */
 export const PANEL_BUTTONS: Record<PanelButton, { x: number; y: number; w: number; h: number }> = {
-  toggle: { x: 16, y: 40, w: 280, h: 176 },
-  down: { x: 316, y: 40, w: 140, h: 176 },
-  up: { x: 612, y: 40, w: 140, h: 176 },
+  close: { x: 652, y: 12, w: 104, h: 84 },
+  toggle: { x: 16, y: 112, w: 280, h: 176 },
+  down: { x: 316, y: 112, w: 140, h: 176 },
+  up: { x: 612, y: 112, w: 140, h: 176 },
 };
+/** The small tab that reopens a closed panel (canvas px; 0.3 m x 0.12 m). */
+export const TAB = { w: 256, h: 104 };
+export const TAB_METRES = { w: 0.3, h: (0.3 * TAB.h) / TAB.w };
+
+/** Whether the panel starts open: kept across visits, so a panel you closed stays closed until you reopen it. */
+export const PANEL_STORE = 'dorkbot.vr.panel.v1';
+export const parsePanelOpen = (raw: string | null): boolean => raw !== 'closed';
 export function panelHit(x: number, y: number): PanelButton | null {
   for (const [k, b] of Object.entries(PANEL_BUTTONS) as [PanelButton, (typeof PANEL_BUTTONS)[PanelButton]][]) {
     if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return k;

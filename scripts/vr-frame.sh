@@ -28,9 +28,14 @@ done
 DISPLAY_NAME=${FRAME_DISPLAY:-:1}; SOCKS=${FRAME_SOCKS:-127.0.0.1:1055}; PORT=${VR_PORT:-8765}
 SSH=(ssh -o BatchMode=yes -o ConnectTimeout=10 "$HOST")
 DIR='$HOME/.local/share/dork-bot-vr'
+# pkill -f matches the whole command line, and the shell that runs our remote command has this pattern's text in its
+# own command line (#98). So the pattern is anchored to a process that starts with an absolute path and has the relay
+# as its next word (the app's Electron running relay.mjs); the shell's line starts with "bash -c" (or "/bin/bash -c"),
+# and "[d]ork" cannot match its own text either. test/vrFrameScript.test.ts holds this.
+RELAY_PAT='^/[^ ]* [^ ]*[d]ork-bot-vr/relay\.mjs'
 
 if (( STOP )); then
-  "${SSH[@]}" "pkill -f 'dork-bot-vr/relay.mjs' && echo 'Relay stopped.' || echo 'No relay was running.'"
+  "${SSH[@]}" "pkill -f '$RELAY_PAT' && echo 'Relay stopped.' || echo 'No relay was running.'"
   exit 0
 fi
 
@@ -69,7 +74,7 @@ tar -C "$ROOT" -czf - dist-vr web/vr/relay.mjs | "${SSH[@]}" "mkdir -p $DIR && t
 
 echo "==> Starting the relay (the sign-in token goes over SSH stdin, not onto a command line)"
 LINK=$("$ROOT/scripts/pair-hermes.sh" --print | grep '^dorkbot://' | tail -n1) || { echo "Couldn't get a sign-in link from Hermes."; exit 1; }
-"${SSH[@]}" "pkill -f 'dork-bot-vr/relay.mjs' || true; read -r LINK; printf '%s\n' \"\$LINK\" | APPIMAGE_EXTRACT_AND_RUN=1 ELECTRON_RUN_AS_NODE=1 nohup \$HOME/Applications/Dork-Bot.AppImage $DIR/relay.mjs --admin '$ADMIN' --chat '$CHAT' --socks $SOCKS --dist $DIR/dist-vr --port $PORT --rt-stdin >$DIR/relay.log 2>&1 &
+"${SSH[@]}" "pkill -f '$RELAY_PAT' || true; read -r LINK; printf '%s\n' \"\$LINK\" | APPIMAGE_EXTRACT_AND_RUN=1 ELECTRON_RUN_AS_NODE=1 nohup \$HOME/Applications/Dork-Bot.AppImage $DIR/relay.mjs --admin '$ADMIN' --chat '$CHAT' --socks $SOCKS --dist $DIR/dist-vr --port $PORT --rt-stdin >$DIR/relay.log 2>&1 &
 sleep 3; cat $DIR/relay.log" <<<"$LINK"
 if ! "${SSH[@]}" "curl -fsS -m 5 http://127.0.0.1:$PORT/r/config.json >/dev/null"; then
   echo "The relay didn't start on the Frame. See ~/.local/share/dork-bot-vr/relay.log there."; exit 1

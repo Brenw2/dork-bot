@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { DESKS, ROOMS } from '../web/vr/layout';
 import {
-  DEFAULT_ON, DEFAULT_VOLUME, DUCK_LEVEL, EVERY, MUFFLED_HZ, OPEN_HZ, PANEL, PANEL_BUTTONS, SPOTS,
-  clampVolume, cutoffFor, duckGain, glassRoomAt, masterGain, nextDelay, panelHit, parsePrefs, stepVolume,
+  DEFAULT_ON, DEFAULT_VOLUME, DUCK_LEVEL, EVERY, MUFFLED_HZ, OPEN_HZ, PANEL, PANEL_BUTTONS, PANEL_METRES, SPOTS, TAB, TAB_METRES,
+  clampVolume, cutoffFor, duckGain, glassRoomAt, masterGain, nextDelay, panelHit, parsePanelOpen, parsePrefs, stepVolume,
 } from '../web/vr/ambient';
 
 describe('VR ambient: defaults and the saved choice', () => {
@@ -109,20 +109,38 @@ describe('VR ambient: random events', () => {
 });
 
 describe('VR ambient: the panel in the room', () => {
-  it('has three buttons that fit the panel, do not overlap, and are tall enough', () => {
+  it('has four buttons (with close) that fit the panel, do not overlap, and are tall enough', () => {
     const bs = Object.values(PANEL_BUTTONS);
+    expect(bs).toHaveLength(4);
     for (const b of bs) {
       expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.y).toBeGreaterThanOrEqual(0);
       expect(b.x + b.w).toBeLessThanOrEqual(PANEL.w);
       expect(b.y + b.h).toBeLessThanOrEqual(PANEL.h);
-      // panel is 0.3 m tall on 256 px; at 1.1 m a button must be well over the 3.6 degree floor
-      const metres = (b.h / PANEL.h) * 0.3;
+      // at 1.1 m a button must be well over the 3.6 degree floor
+      const metres = (b.h / PANEL.h) * PANEL_METRES.h;
       expect((2 * Math.atan(metres / 2 / 1.1) * 180) / Math.PI).toBeGreaterThan(3.6);
-      expect(b.w).toBeGreaterThanOrEqual(44);
+      expect(b.w).toBeGreaterThanOrEqual(44); // K14 (canvas px are at least CSS px here)
+      expect(b.h).toBeGreaterThanOrEqual(44);
     }
+    // no two buttons overlap, and neighbours are at least 8 apart (K14) so a shaking ray does not hit two
     for (const [i, a] of bs.entries()) {
-      for (const b of bs.slice(i + 1)) expect(a.x + a.w <= b.x || b.x + b.w <= a.x).toBe(true);
+      for (const b of bs.slice(i + 1)) {
+        const gapX = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w));
+        const gapY = Math.max(b.y - (a.y + a.h), a.y - (b.y + b.h));
+        expect(Math.max(gapX, gapY)).toBeGreaterThanOrEqual(8);
+      }
     }
+  });
+  it('the panel scale is the same on both axes, and the reopen tab is a big enough target', () => {
+    expect(PANEL_METRES.w / PANEL.w).toBeCloseTo(PANEL_METRES.h / PANEL.h, 6);
+    expect(TAB_METRES.w / TAB.w).toBeCloseTo(TAB_METRES.h / TAB.h, 6);
+    expect((2 * Math.atan(TAB_METRES.h / 2 / 1.1) * 180) / Math.PI).toBeGreaterThan(3.6);
+  });
+  it('stays closed until reopened: only an explicit "closed" is remembered', () => {
+    expect(parsePanelOpen(null)).toBe(true);
+    expect(parsePanelOpen('open')).toBe(true);
+    expect(parsePanelOpen('closed')).toBe(false);
   });
   it('keeps a gap between neighbouring buttons so a shaking ray does not hit two', () => {
     const { toggle, down, up } = PANEL_BUTTONS;
@@ -135,7 +153,8 @@ describe('VR ambient: the panel in the room', () => {
     expect(panelHit(...c('toggle'))).toBe('toggle');
     expect(panelHit(...c('down'))).toBe('down');
     expect(panelHit(...c('up'))).toBe('up');
-    expect(panelHit(500, 128)).toBeNull(); // the percentage readout
+    expect(panelHit(...c('close'))).toBe('close');
+    expect(panelHit(500, 200)).toBeNull(); // the percentage readout
     expect(panelHit(0, 0)).toBeNull();
   });
 });

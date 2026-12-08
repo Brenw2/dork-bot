@@ -9,8 +9,13 @@ The paper-company branch office from Design's LOCKED comps (`docs/design/vr-work
 - Moving: teleport pads (a ring at each desk, the conference room, the break room, the warehouse, the entrance). Point a controller at a ring and pull the trigger. In the headset your head keeps its own heading (no forced turns). Flat view: drag to look, click a ring.
 - Talking: stand on a desk's pad (that bot is the target), or face a bot for 250 ms, else the nearest bot within 2.5 m. Hold the trigger (or Space, or the button in the flat view) and speak; let go. If the first word you say is a bot's name ("design, where are the comps?"), that bot gets it instead. The target's sign gets a thick edge. Messages show as a small card in the room (world-locked where it appears, 6 s), also in the status bar.
 - Replies: spoken (Piper), the sprite plays `talking`, a speech bubble stays about 8 s after the voice ends. The text also lands in that bot's chat in the app.
+- Several bots at once (#105): each bot has its own state. A bot working on a reply shows "Working on it…" in its bubble and the Thinking pill, and does not block the trigger or any other bot (a second message to the same bot waits for the first). Replies show their bubble at once and speak one at a time in arrival order; holding the trigger cuts off the voice and starts nothing new until you let go. A failed send shows why in that bot's bubble and in the status line.
+- The sound panel (#105): the ✕ in its corner closes it, a small "Sound" tab stays where it was to reopen it (or the "Sound panel" button in the bar, or the P key in the flat view). It stays closed across visits until reopened. Sizes follow K14: buttons 44 px or more, text 14 px or more, 8 px between targets.
+- A chat Hermes has deleted: Hermes never lets a deleted chat's id be created again (409 `session_deleted`) and answers every send to it with 404, which fits what talking to Chief did (relay.log: transcribe 200, then `chat/stream` 404, while creating the chat answered 409; not confirmed against Chief's database). The office then uses its own chat id (`dork-bot-<bot>-vr`) for that bot. The app's own chat for that bot is still the dead one; that needs Chief/Brennan (see the PR for #105).
 
 ## One command
+
+A fresh checkout needs `npm ci` first (the script builds the page with `npm run vr:build`).
 
 On b-lab, with the Frame on the tailnet, in desktop mode, with the Dork Bot app installed on it (`scripts/install-frame.sh`, docs/FRAME.md):
 

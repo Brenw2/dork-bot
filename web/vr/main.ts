@@ -11,7 +11,8 @@ import { BOT_COLORS, CANVAS, FRAME_MS, characterFor, frameSpec, looksOf, renderF
 import { WorkList, type WorkItem } from '@/lib/work';
 import { BUBBLE_MS, bubbleText, monitorState, parseHash } from './session';
 import { DESKS, PADS, START, routeByName, seated, targetAt, unseated, world, yawToward, type Pad } from './layout';
-import { PANEL, PANEL_BUTTONS, createAmbient, panelHit, stepVolume, type PanelButton } from './ambient';
+import { PANEL, PANEL_BUTTONS, PANEL_METRES, PANEL_STORE, TAB, TAB_METRES, createAmbient, panelHit, parsePanelOpen, stepVolume, type PanelButton } from './ambient';
+import { KeyedChain, SpeechQueue, failureLine, isRateLimit, sendWithRepair, usableSession, type PlayCtl } from './talk';
 import { buildOffice, canvasTex, drawSign, plane, type CanvasTex, type DeskParts } from './office';
 
 const STORE = 'dorkbot.vr';
@@ -61,6 +62,13 @@ interface Bot {
   bubble: THREE.Mesh;
   bubbleTex: CanvasTex;
   client: HermesClient | null;
+  /** The chat this office talks in: the app's own, or the office's when Hermes deleted the app's (web/vr/talk.ts). */
+  session: { id: string; base: string };
+  /** Settles when this bot's connection attempt (with its waits) is over, so a talk can wait for it instead of failing. */
+  ready: Promise<void>;
+  markReady: () => void;
+  /** Sends waiting on, or running for, this bot: its own "working" state, independent of every other bot. */
+  sends: number;
   work: WorkItem[] | null;
   thinking: boolean;
   talking: boolean;
@@ -145,8 +153,13 @@ const ambient = createAmbient();
 const soundBtn = $<HTMLButtonElement>('sound');
 const volumeEl = $<HTMLInputElement>('volume');
 const panelTex = canvasTex(PANEL.w, PANEL.h);
-const soundPanel = plane(0.9, 0.3, panelTex.tex, true); // 0.9 m x 0.3 m: buttons 0.17 m tall, about 9 degrees at 1.1 m
+const soundPanel = plane(PANEL_METRES.w, PANEL_METRES.h, panelTex.tex, true); // 0.9 m wide: controls 0.2 m tall, about 10 degrees at 1.1 m
 scene.add(soundPanel);
+const tabTex = canvasTex(TAB.w, TAB.h);
+const soundTab = plane(TAB_METRES.w, TAB_METRES.h, tabTex.tex, true); // what is left when the panel is closed: a small "Sound" tab that reopens it
+scene.add(soundTab);
+const panelBtn = $<HTMLButtonElement>('panel');
+let panelOpen = parsePanelOpen(localStorage.getItem(PANEL_STORE));
 function drawPanel() {
   const p = ambient.prefs();
   const { ctx } = panelTex;
@@ -159,6 +172,10 @@ function drawPanel() {
   ctx.fill();
   ctx.stroke();
   ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#16161a';
+  ctx.font = '700 56px system-ui, sans-serif';
+  ctx.fillText('Office sound', 28, 54);
   ctx.textAlign = 'center';
   const btn = (k: keyof typeof PANEL_BUTTONS, label: string, fill: string, ink: string) => {
     const b = PANEL_BUTTONS[k];
@@ -173,10 +190,47 @@ function drawPanel() {
   btn('toggle', p.on ? 'Sound on' : 'Sound off', p.on ? accent : '#d6d2c6', p.on ? '#000' : '#16161a');
   btn('down', '−', '#d6d2c6', '#16161a');
   btn('up', '+', '#d6d2c6', '#16161a');
+  btn('close', '', '#d6d2c6', '#16161a');
+  // the close mark: a cross, drawn as lines (the font may not have the glyph)
+  const c = PANEL_BUTTONS.close;
+  ctx.strokeStyle = '#16161a';
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(c.x + c.w / 2 - 20, c.y + c.h / 2 - 20);
+  ctx.lineTo(c.x + c.w / 2 + 20, c.y + c.h / 2 + 20);
+  ctx.moveTo(c.x + c.w / 2 + 20, c.y + c.h / 2 - 20);
+  ctx.lineTo(c.x + c.w / 2 - 20, c.y + c.h / 2 + 20);
+  ctx.stroke();
   ctx.fillStyle = '#16161a';
   ctx.font = '700 56px system-ui, sans-serif';
-  ctx.fillText(`${Math.round(p.volume * 100)}%`, 534, 128);
+  ctx.fillText(`${Math.round(p.volume * 100)}%`, 534, 200);
   panelTex.tex.needsUpdate = true;
+}
+function drawTab() {
+  const { ctx } = tabTex;
+  ctx.clearRect(0, 0, TAB.w, TAB.h);
+  ctx.fillStyle = '#F4F1E8';
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.roundRect(4, 4, TAB.w - 8, TAB.h - 8, 28);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#16161a';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.font = '700 56px system-ui, sans-serif';
+  ctx.fillText('Sound', TAB.w / 2, TAB.h / 2 + 3);
+  tabTex.tex.needsUpdate = true;
+}
+function showPanel(open: boolean) {
+  panelOpen = open;
+  localStorage.setItem(PANEL_STORE, open ? 'open' : 'closed');
+  soundPanel.visible = open;
+  soundTab.visible = !open;
+  panelBtn.textContent = open ? 'Close sound panel' : 'Sound panel';
+  panelBtn.setAttribute('aria-pressed', String(open));
 }
 function syncSound() {
   const p = ambient.prefs();
@@ -187,6 +241,7 @@ function syncSound() {
 }
 ambient.onChange(syncSound);
 syncSound();
+drawTab();
 // the panel stands low and to the right of where you are, facing you; it moves only when you go somewhere new
 function placePanel() {
   const dir = new THREE.Vector3();
@@ -197,23 +252,31 @@ function placePanel() {
   const head = new THREE.Vector3();
   camera.getWorldPosition(head);
   const right = new THREE.Vector3(-dir.z, 0, dir.x);
-  soundPanel.position.set(head.x + dir.x * 1.1 + right.x * 0.55, head.y - 0.7, head.z + dir.z * 1.1 + right.z * 0.55);
-  soundPanel.lookAt(head.x, head.y, head.z); // tilted back toward your eyes
+  for (const o of [soundPanel, soundTab]) {
+    o.position.set(head.x + dir.x * 1.1 + right.x * 0.55, head.y - 0.7, head.z + dir.z * 1.1 + right.z * 0.55);
+    o.lookAt(head.x, head.y, head.z); // tilted back toward your eyes
+  }
 }
 placePanel();
-function pressPanel(k: PanelButton) {
+showPanel(panelOpen);
+function pressPanel(k: PanelButton | 'open') {
   ambient.start();
+  if (k === 'close') return showPanel(false);
+  if (k === 'open') return showPanel(true);
   const p = ambient.prefs();
   if (k === 'toggle') ambient.setOn(!p.on);
   else ambient.setVolume(stepVolume(p.volume, k === 'up' ? 1 : -1));
 }
-/** A ray (already set on `ray`) against the panel; returns the button under it. */
-function panelUnderRay(): PanelButton | null {
+/** A ray (already set on `ray`) against the panel (or the reopen tab when it is closed); returns what is under it. A hidden mesh is skipped by hand: the raycaster does not look at `visible`. */
+function panelUnderRay(): PanelButton | 'open' | null {
+  if (!panelOpen) return ray.intersectObject(soundTab, false)[0] ? 'open' : null;
   const h = ray.intersectObject(soundPanel, false)[0];
   if (!h?.uv) return null;
   return panelHit(h.uv.x * PANEL.w, (1 - h.uv.y) * PANEL.h);
 }
 soundBtn.addEventListener('click', () => pressPanel('toggle'));
+panelBtn.addEventListener('click', () => showPanel(!panelOpen));
+addEventListener('keydown', (e) => e.code === 'KeyP' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && showPanel(!panelOpen));
 volumeEl.addEventListener('input', () => {
   ambient.start();
   ambient.setVolume(Number(volumeEl.value) / 100);
@@ -316,7 +379,9 @@ function addBot(id: string, desk: DeskParts) {
   bubble.position.set(desk.sprite.x, 1.85, desk.sprite.z + 0.05);
   bubble.visible = false;
   scene.add(bubble);
-  const b: Bot = { id, name: id, look: lookFor(id), desk, sprite, spriteTex, bubble, bubbleTex, client: null, work: null, thinking: false, talking: false, error: null, heard: '', bubbleText: '', bubbleUntil: 0, drawn: '', signKey: '' };
+  let markReady = () => {};
+  const ready = new Promise<void>((ok) => (markReady = ok));
+  const b: Bot = { id, name: id, look: lookFor(id), desk, sprite, spriteTex, bubble, bubbleTex, client: null, session: { id: chatSessionId(id), base: chatSessionId(id) }, ready, markReady, sends: 0, work: null, thinking: false, talking: false, error: null, heard: '', bubbleText: '', bubbleUntil: 0, drawn: '', signKey: '' };
   bots.set(id, b);
   return b;
 }
@@ -473,8 +538,11 @@ let stream: MediaStream | null = null;
 let rec: MediaRecorder | null = null;
 let chunks: Blob[] = [];
 let recording = false;
-let busy = false;
-let voice: HTMLAudioElement | null = null;
+// No global "busy": every bot has its own state (Bot.sends / thinking / talking), a reply goes through its own
+// per-bot chain (`sends`), and the voice has one queue (`speech`). A bot working on a reply never blocks the
+// trigger or another bot (issue #105).
+const sends = new KeyedChain();
+const speech = new SpeechQueue();
 
 async function ensureMic() {
   if (stream?.active) return stream;
@@ -501,20 +569,17 @@ const apiJson = async (path: string, body: unknown) => {
 let held = false;
 
 async function startTalk() {
-  if (held || recording || busy || !manager || bots.size === 0) return;
+  if (held || recording || !manager || bots.size === 0) return;
   held = true;
   target = currentTarget();
   try {
     const s = await ensureMic();
     if (!held) return; // let go before the mic was ready
-    voice?.pause();
-    for (const b of bots.values()) {
-      b.talking = false;
-      b.heard = '';
-    }
-    chunks = [];
+    speech.hold(true); // a voice playing is cut off and nothing new starts while you talk (the mic would hear it)
+    const mine: Blob[] = [];
+    chunks = mine;
     rec = new MediaRecorder(s, MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? { mimeType: 'audio/webm;codecs=opus' } : undefined);
-    rec.ondataavailable = (e: BlobEvent) => e.data.size && chunks.push(e.data);
+    rec.ondataavailable = (e: BlobEvent) => e.data.size && mine.push(e.data);
     rec.start();
     recording = true;
     ambient.duck('talk', true);
@@ -523,6 +588,7 @@ async function startTalk() {
   } catch (e) {
     held = false;
     recording = false;
+    speech.hold(false);
     ambient.duck('talk', false);
     talkBtn.classList.remove('on');
     say(`Mic: ${e instanceof Error ? e.message : e}`, true);
@@ -533,56 +599,88 @@ async function stopTalk() {
   const wasHeld = held;
   held = false;
   if (!recording || !rec) {
-    if (wasHeld && !busy) say('Too short. Hold the trigger while you talk.');
+    if (wasHeld) say('Too short. Hold the trigger while you talk.');
     return;
   }
   recording = false;
+  speech.hold(false);
   ambient.duck('talk', false);
   talkBtn.classList.remove('on');
   const r = rec;
+  const mine = chunks; // this recording's own chunks: the next press starts a new array
+  const at = target; // and its own target
   const done = new Promise<void>((ok) => (r.onstop = () => ok()));
   r.stop();
   await done;
-  busy = true;
-  let who: Bot | null = null;
+  // From here the utterance runs on its own, so the next press can start right away (even for another bot).
+  const mime = (r.mimeType || 'audio/webm').split(';')[0];
+  void handleUtterance(new Blob(mine, { type: mime }), mime, at);
+}
+
+/** Hears one recording, picks the bot (a name you said, else the one you face) and sends it. Nothing here is shared with other utterances. */
+async function handleUtterance(blob: Blob, mime: string, at: string | null) {
   try {
-    const mime = (r.mimeType || 'audio/webm').split(';')[0];
-    const blob = new Blob(chunks, { type: mime });
     if (blob.size < 2000) return say('Too short. Hold the trigger while you talk.');
     say('Hearing you…');
-    const profile = target ?? [...bots.keys()][0];
+    const profile = at ?? [...bots.keys()][0];
     const heard = await apiJson(`/api/audio/transcribe?profile=${encodeURIComponent(profile)}`, { data_url: await toDataUrl(blob), mime_type: mime });
     const text = typeof heard.transcript === 'string' ? heard.transcript.trim() : '';
     if (!text) return say('Heard nothing. Try again.');
     const names: Record<string, string> = {};
     for (const b of bots.values()) names[b.name] = b.id;
     const named = routeByName(text, names);
-    const id = named ?? target;
-    who = id ? (bots.get(id) ?? null) : null;
-    if (!who || !who.client) return say('Face a bot, or say a name.');
+    const id = named ?? at;
+    const who = id ? (bots.get(id) ?? null) : null;
+    if (!who) return say('Face a bot, or say a name.');
     who.heard = text;
-    who.thinking = true;
-    say(named && named !== target ? `Sent to ${who.name}: ${text}` : `You: ${text}`);
-    let streamed = '';
-    let final = '';
-    await who.client.chat(chatSessionId(who.id), text, (ev) => {
-      if (ev.type === 'delta') streamed += ev.text;
-      else if (ev.type === 'completed') final = ev.content;
-      else if (ev.type === 'error') throw new Error(ev.message);
-    });
-    who.thinking = false;
-    const reply = (final || streamed).trim();
-    if (!reply) return say('No reply.');
-    await speakAndShow(who, reply);
+    say(named && named !== at ? `Sent to ${who.name}: ${text}` : `You: ${text}`);
+    await sendTo(who, text);
   } catch (e) {
-    if (who) {
-      who.thinking = false;
-      who.talking = false;
-    }
     say(e instanceof Error ? e.message : String(e), true);
-  } finally {
-    busy = false;
   }
+}
+
+/** One message to one bot: waits only for that bot's own earlier sends. Any failure is shown on the bot and in the status line, never silent. */
+function sendTo(b: Bot, text: string): Promise<void> {
+  b.sends++;
+  b.thinking = true;
+  showBubble(b, b.client ? 'Working on it…' : 'Connecting…', 120_000); // the visible "working" mark on this bot
+  return sends
+    .run(b.id, async () => {
+      try {
+        if (!b.client) {
+          await b.ready; // the first connection, with its waits for Hermes's rate limit
+          if (!b.client && manager) await connectBot(b, manager); // it failed: try again now, once
+        }
+        const client = b.client;
+        if (!client) throw new Error(b.error ?? 'not connected');
+        let streamed = '';
+        let final = '';
+        await sendWithRepair(client, b.session, (sid) => {
+          streamed = '';
+          final = '';
+          return client.chat(sid, text, (ev) => {
+            if (ev.type === 'delta') streamed += ev.text;
+            else if (ev.type === 'completed') final = ev.content;
+            else if (ev.type === 'error') throw new Error(ev.message);
+          });
+        });
+        const reply = (final || streamed).trim();
+        if (!reply) {
+          showBubble(b, 'No reply.', BUBBLE_MS);
+          return;
+        }
+        void speakAndShow(b, reply); // speaking has its own queue; this bot is free for its next send meanwhile
+      } catch (e) {
+        const why = failureLine(b.name, e);
+        showBubble(b, `Couldn't send: ${why}`, 15_000);
+        say(why, true);
+      } finally {
+        b.sends--;
+        b.thinking = b.sends > 0;
+      }
+    })
+    .catch(() => undefined);
 }
 
 function showBubble(b: Bot, text: string, ms: number) {
@@ -591,27 +689,38 @@ function showBubble(b: Bot, text: string, ms: number) {
   b.bubble.visible = false; // redraw on the next frame
 }
 
+/** Shows the reply at once (it keeps its bubble while it waits), then speaks it when it is its turn: one voice at a time. */
 async function speakAndShow(b: Bot, reply: string) {
   const spoken = reply.replace(/```[\s\S]*?```/g, ' ').replace(/https?:\/\/\S+/g, ' ').slice(0, 600);
-  showBubble(b, reply, 60_000); // held while the voice plays, then ~8 s
+  showBubble(b, reply, 120_000); // held while it waits and while the voice plays, then ~8 s
   try {
-    const sp = await apiJson(`/api/audio/speak?profile=${encodeURIComponent(b.id)}`, { text: spoken });
+    const sp = await apiJson(`/api/audio/speak?profile=${encodeURIComponent(b.id)}`, { text: spoken }); // made while an earlier voice plays
     const url = typeof sp.data_url === 'string' && sp.data_url.startsWith('data:audio/') ? sp.data_url : null;
     if (!url) throw new Error('Hermes sent no audio.');
-    voice = new Audio(url);
-    b.talking = true;
-    ambient.duck('voice', true);
-    await new Promise<void>((ok, no) => {
-      voice!.onended = () => ok();
-      voice!.onerror = () => no(new Error('That audio could not be played.'));
-      voice!.play().catch(no);
-    });
+    await speech.enqueue((ctl) => playVoice(b, url, ctl));
   } catch (e) {
     say(`Voice: ${e instanceof Error ? e.message : e}`, true); // the text still shows
   }
-  ambient.duck('voice', false);
-  b.talking = false;
   showBubble(b, reply, BUBBLE_MS);
+}
+
+function playVoice(b: Bot, url: string, ctl: PlayCtl): Promise<void> {
+  const audio = new Audio(url);
+  b.talking = true;
+  ambient.duck('voice', true);
+  return new Promise<void>((ok, no) => {
+    ctl.onStop(() => {
+      audio.pause();
+      ok();
+    });
+    audio.onended = () => ok();
+    audio.onerror = () => no(new Error('That audio could not be played.'));
+    if (ctl.stopped) return ok();
+    audio.play().catch(no);
+  }).finally(() => {
+    b.talking = false;
+    ambient.duck('voice', false);
+  });
 }
 
 // flat fallback: hold the button or Space
@@ -658,20 +767,24 @@ async function endpoints(link: { admin?: string; chat?: string }) {
 }
 
 async function connectBot(b: Bot, m: HermesManager) {
-  // Hermes limits how fast a bot's key can be read ("Too many reveal requests"): go one bot at a time and wait it out.
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await connectBotOnce(b, m);
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      if (attempt < 5 && /too many/i.test(msg)) {
-        b.error = 'Waiting for Hermes to let me in…';
-        await new Promise((ok) => setTimeout(ok, 10_000));
-        continue;
+  // Hermes limits how fast a bot's key can be read (HTTP 429 "Too many reveal requests"): go one bot at a time and wait it out.
+  try {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await connectBotOnce(b, m);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (attempt < 8 && isRateLimit(e)) {
+          b.error = 'Waiting for Hermes to let me in…';
+          await new Promise((ok) => setTimeout(ok, 10_000));
+          continue;
+        }
+        b.error = msg.slice(0, 80);
+        return;
       }
-      b.error = msg.slice(0, 80);
-      return;
     }
+  } finally {
+    b.markReady();
   }
 }
 
@@ -680,12 +793,13 @@ async function connectBotOnce(b: Bot, m: HermesManager) {
     const conn = await m.connectExisting(b.id, () => {
       throw new Error(`${b.id} has no key on Hermes.`); // read-only: never create a key from here
     });
-    b.client = new HermesClient(conn, fetchLike);
-    await b.client.ensureSession(chatSessionId(b.id));
+    const client = new HermesClient(conn, fetchLike);
+    // The app's chat, unless Hermes deleted it (then it can never be made again and every send 404s): then the office's own.
+    b.session.id = await usableSession(client, b.session.base);
+    b.client = client;
     const meta = await m.getMeta(b.id).catch(() => ({}) as { look?: Look; name?: string });
     b.look = lookFor(b.id, meta.look);
     if (meta.name) b.name = meta.name;
-    const client = b.client;
     const list = new WorkList(b.id, { sessions: () => client.sessionRows(), messages: (id) => client.rawMessages(id), now: () => Date.now() });
     const poll = async () => {
       try {
