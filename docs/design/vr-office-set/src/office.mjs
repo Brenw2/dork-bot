@@ -3,7 +3,7 @@
 // Coordinates: design plane (x right, z away from the entrance), y up. place() flips z for three.js.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { CEILING_H as H, DESK } from './plan.mjs';
+import { CEILING_H as H, DESK, seatName, seatId } from './plan.mjs';
 import * as T from './tex.mjs';
 import { buildBot, applyPose, DIM } from './bot.mjs';
 
@@ -262,7 +262,7 @@ function officeChair(p, x, z, yaw, seatH = DIM.seat) {
   return g;
 }
 
-function deskUnit(p, { x, z, face, tx, hasMonitor, screenTex, monitorSpec, chairYaw, bot, spare }) {
+function deskUnit(p, { x, z, face, tx, hasMonitor, screenTex, monitorSpec, chairYaw, bot, spare, label }) {
   BLOBS.push([x, z, DESK.w + 0.5, DESK.d + 0.5]);
   // desk top (laminate), modesty panel, pedestal drawers on the outer end, steel legs
   const tops = M('#ffffff', { map: rep(tx.laminate, 1, 1), roughness: 0.55 });
@@ -277,9 +277,9 @@ function deskUnit(p, { x, z, face, tx, hasMonitor, screenTex, monitorSpec, chair
   papers(p, x + 0.62, DESK.h, z - face * 0.05, 3 + ((x * 7) | 0) % 3, 0.2);
   mug(p, x + 0.3, DESK.h, z + face * 0.22, ['#f0eee8', '#d9e4ee', '#e9d8d2'][((x * 3 + z) | 0) & 1 ? 0 : 1]);
   plant(p, x - 0.7, DESK.h, z + face * 0.25, 0.7);
-  if (bot && !spare) {
-    // name plate: a small wedge facing the aisle
-    const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.055), new THREE.MeshBasicMaterial({ map: T.plate(bot.id, { w: 512, h: 128, bg: '#1e2228', fg: '#f4f2ea', font: '600 70px Inter, sans-serif', edge: bot.color }), toneMapped: false }));
+  if (label) {
+    // name plate with the set desk's name (Dwight, Jim, Desk 13...): a small wedge facing the aisle, on empty desks too
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.055), new THREE.MeshBasicMaterial({ map: T.plate(label, { w: 512, h: 128, bg: '#1e2228', fg: '#f4f2ea', font: '600 70px Inter, sans-serif', edge: bot ? bot.color : '#6b7280' }), toneMapped: false }));
     pl.position.set(x + 0.25, DESK.h + 0.03, -(z - face * 0.3));
     pl.rotation.set(-0.3, face > 0 ? Math.PI : 0, 0);
     p.add(pl);
@@ -535,6 +535,21 @@ function buildReception(p, plan, ctx) {
   monitor(p, r.x + 0.1, 0.755, r.z + 0.5, Math.PI, st);
   officeChair(p, r.x + 0.1, r.z + 1.0, 0, DIM.seat);
   ctx.receptionSeat = { x: r.x + 0.1, z: r.z + 1.0 };
+  // Pam's desk: the assistant sits here, facing the door, with a name plate on the transaction counter
+  const np = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.075), new THREE.MeshBasicMaterial({ map: T.plate('Pam', { w: 512, h: 128, bg: '#2a2c30', fg: '#e8e6df', font: '600 70px Inter, sans-serif' }), toneMapped: false }));
+  np.position.set(r.x + 0.1, 1.115, -(r.z - 0.3));
+  np.rotation.set(-0.5, 0, 0);
+  p.add(np);
+  const pam = ctx.bots_in.find((b) => b.id === plan.receptionDesk.bot);
+  if (pam && ctx.gather.has(pam.id)) ctx.gathered.push(pam);
+  else if (pam) {
+    const bot = buildBot({ character: pam.character, variant: pam.variant, color: pam.color, name: pam.id });
+    applyPose(bot, pam.mood === 'idle' ? 'working' : pam.mood, 0.35);
+    bot.position.set(ctx.receptionSeat.x, 0, -(ctx.receptionSeat.z + 0.03));
+    bot.rotation.y = 0;
+    p.add(bot);
+    ctx.bots.push({ id: pam.id, bot, x: ctx.receptionSeat.x, z: ctx.receptionSeat.z, face: -1 });
+  }
   // the company sign hangs over the counter and reads from the door (plain text)
   const sg = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.5), new THREE.MeshBasicMaterial({ map: T.poster('dunder', 800, 200), toneMapped: false }));
   sg.position.set(r.x, 2.35, -(r.z + 0.2));
@@ -561,7 +576,7 @@ function buildSalesFloor(p, plan, ctx, bots) {
       const standing = b?.mood === 'idle' || b?.mood === 'idleStand';
       const screenTex = b ? T.screen(b.mood === 'working' ? 'working' : b.mood === 'needsYou' ? 'needs' : b.mood === 'talking' ? 'working' : 'idle', b.color) : null;
       const side = pod.x > 0 ? -1 : 1;
-      deskUnit(p, { x: pod.x, z, face, tx, hasMonitor: !!d, screenTex, monitorSpec: { x: pod.x + side * 0.5, z: z + face * 0.0, yaw: yawFace(side * Math.sin(0.7), -face * Math.cos(0.7)) }, bot: b ? { id: b.id, color: b.color } : null, spare: !d });
+      deskUnit(p, { x: pod.x, z, face, tx, hasMonitor: !!d, screenTex, monitorSpec: { x: pod.x + side * 0.5, z: z + face * 0.0, yaw: yawFace(side * Math.sin(0.7), -face * Math.cos(0.7)) }, bot: b ? { id: b.id, color: b.color } : null, spare: !d, label: seatName(seatId(slot)) });
       if (d) {
         const sit = { x: d.sitX, z: d.sitZ };
         const sitting = !standing;
@@ -702,8 +717,8 @@ export function buildOffice(plan, bots, { shadows = true, gather = [], speaker =
   wallRun(root, { axis: 'z', fixed: wh.x0, a: wh.z0, b: wh.z1, mat: M('#9a9d9a'), t: 0.1, gaps: [[wh.z0 + 0.5, wh.z0 + 3.4]], unit: 2 });
   wallRun(root, { axis: 'x', fixed: wh.z0, a: wh.x0, b: wh.x1, mat: M('#9a9d9a'), t: 0.1 });
 
-  buildReception(root, plan, ctx);
   ctx.gather = new Set(gather);
+  buildReception(root, plan, ctx);
   ctx.speaker = speaker;
   buildSalesFloor(root, plan, ctx, bots);
   buildConference(root, plan, ctx);

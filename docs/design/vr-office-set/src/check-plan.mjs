@@ -53,19 +53,45 @@ for (let n = 1; n <= 24; n++) {
   must(p.troffers.length > 0 && p.troffers.every(([x, z]) => x > p.room.x0 && x < p.room.x1 && z > 0 && z < p.room.d), `N=${n} troffers outside the shell`);
 }
 
-// stable slots: removing a bot never moves the others; a new bot takes the lowest free slot
+// seats: fixed, per bot, stable, next free desk
 {
-  const a = planFor(names.slice(0, 9));
-  const slots = Object.fromEntries(a.desks.map((d) => [d.bot, d.slot]));
-  const without = names.slice(0, 9).filter((b) => b !== 'design');
-  const b = planFor(without, { slots });
-  b.desks.forEach((d) => must(d.slot === slots[d.bot], `slot of ${d.bot} moved`));
-  const c = planFor([...without, 'newbot'], { slots });
-  must(c.desks.find((d) => d.bot === 'newbot').slot === slots.design, 'a new bot does not take the freed slot');
-  // trailing slots empty shrinks the room
-  const last = a.desks[a.desks.length - 1].bot;
-  const shrunk = planFor(names.slice(0, 9).filter((x) => x !== last), { slots });
-  must(shrunk.pods <= a.pods, 'room did not shrink when the last slot freed');
+  const all = names.slice(0, 9);
+  const a = planFor(all);
+  const seatOf = (p, bot) => p.desks.find((d) => d.bot === bot)?.seatId;
+  must(seatOf(a, 'design') === 'dwight' && a.desks.find((d) => d.bot === 'design').slot === 0, 'design is not at Dwight');
+  must(a.managerDesk.bot === 'chief' && a.managerDesk.seatId === 'michael', 'chief is not at Michael');
+  must(a.receptionDesk.bot === 'assistant' && a.receptionDesk.seatId === 'pam', 'assistant is not at Pam');
+  must(!a.desks.some((d) => d.bot === 'chief' || d.bot === 'assistant'), 'chief or assistant also has a pod desk');
+  // Pam's chair and pad stay clear of the entrance aisle and outside every room
+  const rd = a.receptionDesk;
+  must(rd.seatX - 0.3 > 0.8 && rd.pad.x - 0.38 > 0.8, 'Pam seat or pad blocks the entrance aisle');
+  const taken = (b) => a.conf.x0 < b.x && b.x < a.conf.x1 && a.conf.z0 < b.z && b.z < a.conf.z1;
+  must(!taken({ x: rd.pad.x, z: rd.pad.z }) && !taken({ x: rd.seatX, z: rd.seatZ }), 'Pam seat or pad inside the conference room');
+  // saved seats are per bot; removing a bot moves nobody; a new bot takes the next free desk
+  const seats = { homelab: 'angela', mobile: 'jim', schedules: 'phyllis', systems: 'oscar' };
+  const b = planFor(all, { seats });
+  Object.entries(seats).forEach(([bot, id]) => must(seatOf(b, bot) === id, `${bot} is not at ${id}`));
+  const without = all.filter((x) => x !== 'mobile');
+  const saved = Object.fromEntries(b.desks.map((x) => [x.bot, x.seatId])); // seats are saved after the first load
+  const c = planFor(without, { seats: saved });
+  c.desks.forEach((d) => must(d.seatId === seatOf(b, d.bot), `${d.bot} moved when mobile was removed`));
+  const d2 = planFor([...without, 'newbot'], { seats: saved });
+  must(seatOf(d2, 'newbot') === 'jim', 'a new bot does not take the next free desk (Jim, the lowest free)');
+  // nobody else can take Dwight, even when Design is away or a saved seat says so
+  const e = planFor(all.filter((x) => x !== 'design'), { seats: { mobile: 'dwight' } });
+  must(!e.desks.some((x) => x.seatId === 'dwight'), 'Dwight desk taken by another bot');
+  // two bots saved on one desk: the first keeps it, the second takes the next free one
+  const f = planFor(all, { seats: { mobile: 'jim', systems: 'jim' } });
+  must(new Set(f.desks.map((x) => x.seatId)).size === f.desks.length, 'two bots share a desk');
+  // more bots than set desks: extra desks are named Desk 13, 14, ... and stay stable
+  const many = ['chief', 'assistant', 'design', ...Array.from({ length: 14 }, (_, i) => `x${i}`)];
+  const g = planFor(many);
+  must(g.desks.some((x) => x.seatId === 'desk-13'), 'no extra desk after the set desks');
+  const g2 = planFor(many.filter((x) => x !== 'x0'), { seats: Object.fromEntries(g.desks.map((x) => [x.bot, x.seatId])) });
+  g2.desks.forEach((x) => must(x.seatId === g.desks.find((y) => y.bot === x.bot).seatId, `${x.bot} moved`));
+  const last = g.desks[g.desks.length - 1].bot;
+  const shrunk = planFor(many.filter((x) => x !== last), { seats: Object.fromEntries(g.desks.map((x) => [x.bot, x.seatId])) });
+  must(shrunk.pods <= g.pods, 'room did not shrink when the last desk freed');
 }
 console.log(fail ? `${fail} checks failed` : 'plan checks: all passed for 1 to 24 bots');
 process.exit(fail ? 1 : 0);

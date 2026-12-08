@@ -32,6 +32,24 @@ export function colCentres(cols) {
   return out;
 }
 
+// ---- Seats (issue #100, Brennan 2026-12-08). Every bot has a named seat, stored per bot (never a position in a list).
+// Fixed: Chief at Michael's desk (the corner glass office), the assistant at Pam's (reception), Design at Dwight's.
+export const FIXED_SEATS = { chief: 'michael', assistant: 'pam', design: 'dwight' };
+// The set's pod desks in order. Pairs share a pod and face each other (Dwight and Jim first). Seat index = slot.
+export const POD_SEATS = ['dwight', 'jim', 'phyllis', 'stanley', 'angela', 'oscar', 'kevin', 'ryan', 'kelly', 'toby', 'creed', 'meredith'];
+export const SEAT_NAMES = { michael: 'Michael', pam: 'Pam', dwight: 'Dwight', jim: 'Jim', phyllis: 'Phyllis', stanley: 'Stanley', angela: 'Angela', oscar: 'Oscar', kevin: 'Kevin', ryan: 'Ryan', kelly: 'Kelly', toby: 'Toby', creed: 'Creed', meredith: 'Meredith' };
+// Beyond the set: desks in the same style, named "Desk 13", "Desk 14", ...
+export const seatId = (slot) => POD_SEATS[slot] ?? `desk-${slot + 1}`;
+export const slotOfSeat = (id) => {
+  const i = POD_SEATS.indexOf(id);
+  if (i >= 0) return i;
+  const m = /^desk-(\d+)$/.exec(id || '');
+  return m && +m[1] > POD_SEATS.length ? +m[1] - 1 : -1;
+};
+export const seatName = (id) => SEAT_NAMES[id] ?? `Desk ${String(id).replace('desk-', '')}`;
+/** PROPOSED for the other bots, NOT assigned: Brennan picks. Used only in the comps and SPEC; the plan never applies it. */
+export const PROPOSED_SEATS = { mobile: 'jim', schedules: 'phyllis', systems: 'oscar', homelab: 'angela' };
+
 /** Number of seats at the conference table for a bot count (everyone in the room, at least 2). */
 export const confSeats = (n) => Math.max(2, n);
 
@@ -43,27 +61,30 @@ export function tableLength(n) {
 
 /**
  * The whole office for a list of bot ids.
- * `slots` (optional) is {botId: slotIndex}: saved desk slots. A bot with no slot takes the lowest free one.
- * `chief` (default 'chief') sits in the corner office and is not in a pod.
+ * `seats` (optional) is {botId: seatId}: saved seats, stored per bot (e.g. {mobile: 'jim'}). A bot with no saved seat takes the next free desk.
+ * `chief` (default 'chief') sits at Michael's desk in the corner office; 'assistant' sits at Pam's (reception). Neither is in a pod.
  */
-export function planFor(bots, { slots = {}, chief = 'chief' } = {}) {
+export function planFor(bots, { seats = {}, chief = 'chief' } = {}) {
   const hasChief = bots.includes(chief);
-  const desk = bots.filter((b) => b !== chief && b !== 'default');
+  const assistant = bots.includes('assistant') ? 'assistant' : null;
+  const desk = bots.filter((b) => b !== chief && b !== assistant && b !== 'default');
   const used = new Set();
   const slotOf = {};
+  // Dwight's desk belongs to Design even while Design is away: nobody else takes it
+  const reserved = new Set(Object.values(FIXED_SEATS).map(slotOfSeat).filter((s) => s >= 0));
+  const claim = (b, s) => { used.add(s); slotOf[b] = s; };
+  // 1. fixed seats, 2. the bot's saved seat, 3. the next free desk
+  for (const b of desk) { const s = slotOfSeat(FIXED_SEATS[b]); if (s >= 0) claim(b, s); }
   for (const b of desk) {
-    const s = slots[b];
-    if (Number.isInteger(s) && s >= 0 && !used.has(s)) {
-      used.add(s);
-      slotOf[b] = s;
-    }
+    if (slotOf[b] != null) continue;
+    const s = slotOfSeat(seats[b]);
+    if (s >= 0 && !used.has(s) && !reserved.has(s)) claim(b, s);
   }
   for (const b of desk) {
     if (slotOf[b] != null) continue;
     let s = 0;
-    while (used.has(s)) s++;
-    used.add(s);
-    slotOf[b] = s;
+    while (used.has(s) || reserved.has(s)) s++;
+    claim(b, s);
   }
   const top = desk.length ? Math.max(...Object.values(slotOf)) + 1 : 0;
   const pods = Math.ceil(top / 2);
@@ -107,6 +128,7 @@ export function planFor(bots, { slots = {}, chief = 'chief' } = {}) {
       return {
         bot,
         slot: s,
+        seatId: seatId(s),
         pod: pod.index,
         seat,
         x: pod.x,
@@ -125,7 +147,7 @@ export function planFor(bots, { slots = {}, chief = 'chief' } = {}) {
   const manager = { x0: L0, x1: L0 + MANAGER.w, z0: D - MANAGER.d, z1: D };
   const mdx = manager.x0 + 2.4;
   const mdz = manager.z1 - 1.35;
-  const managerDesk = { x: mdx, z: mdz, w: 1.9, d: 0.9, seatX: mdx, seatZ: mdz + 0.78, face: -1, pad: { x: manager.x1 - 1.1, z: manager.z0 + 1.0, face: { x: 0, z: 1 } } };
+  const managerDesk = { bot: hasChief ? chief : null, seatId: 'michael', x: mdx, z: mdz, w: 1.9, d: 0.9, seatX: mdx, seatZ: mdz + 0.78, face: -1, pad: { x: manager.x1 - 1.1, z: manager.z0 + 1.0, face: { x: 0, z: 1 } } };
   const conf = { x0: L0, x1: L0 + confW, z0: CONF_Z0, z1: CONF_Z0 + CONF_D, tableL, seats: confSeats(n) };
   const kitchen = { x0: R0, x1: R1, z0: 1.0, z1: 5.0 };
   const annex = { x0: R0, x1: R1, z0: 5.4, z1: 7.4 };
@@ -151,6 +173,8 @@ export function planFor(bots, { slots = {}, chief = 'chief' } = {}) {
     warehouse,
     rackBays,
     reception: { x: 1.9, z: 2.6, w: 2.2, d: 0.7 },
+    // Pam's desk: the bot sits behind the counter facing the door; the pad is on the visitor side
+    receptionDesk: { bot: assistant, seatId: 'pam', seatX: 2.0, seatZ: 3.6, face: -1, pad: { x: 2.1, z: 1.5, face: { x: 0, z: 1 } } },
     emptySeats: pods * 2 - desk.length,
     // troffers: 1.2 x 0.6 m on a 2.4 x 1.8 m grid, none over the warehouse (exposed ceiling there)
     troffers,

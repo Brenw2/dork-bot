@@ -1,6 +1,6 @@
 # VR office, faithful office set: build spec for Mobile
 
-Design, issue #100. Base: main 5afb3f6. **Status: waiting for Brennan's OK on the renders.** Chief posts the OK to Mobile; Mobile builds only after that.
+Design, issue #100. Base: main 5afb3f6. **Status: waiting for Brennan's OK on the renders and on the seat picks (section 2, "Seats").** Chief posts the OK to Mobile; Mobile builds only after that.
 
 This replaces the look of the locked VR office (`docs/design/vr-workspace/`, issue #85): the low-poly flat room and the pixel-sprite bots. What stays from that lock: the talk, group-chat, Work-lens and comfort rules (README sections 3 to 9), the hanging desk name signs, the 2.0 / 1.6 degree text sizes, teleport pads, Reduce Motion.
 
@@ -18,7 +18,8 @@ Platforms: this is the Frame's VR page (`web/vr/`, opened in the Frame's Chromiu
 
 | File | Shows |
 |---|---|
-| `office-birds-eye.png` | The whole floor at 7 bots (six at pods, Chief in the corner office) |
+| `office-seats.png` | **Seat map by bot** (plan view): Chief at Michael, assistant at Pam, Design at Dwight (set by Brennan), the other four at proposed desks (dashed, not assigned), the empty Stanley desk |
+| `office-birds-eye.png` | The whole floor at 7 bots (Chief at Michael's corner office, the assistant at Pam's reception, five at pod desks) |
 | `office-entrance.png` | From the door: reception, company sign, glass conference room, sales floor, drop ceiling |
 | `office-sales-floor.png` | Desk pairs from the aisle |
 | `office-bots-at-desks.png` | Close views: Needs you (waving, red "!"), working, talking (swivelled to you) |
@@ -36,7 +37,7 @@ Source and how to rebuild everything: section 9.
 
 ## 2. Floor plan, and how the room resizes
 
-Metres. x right, z away from the entrance, y up. Entrance at x = 0, z = 0. Same plane as `web/vr/layout.ts` (`world()` flips z for three.js). **`src/plan.mjs` is the reference implementation: port it to `layout.ts` and keep the numbers.** `node src/check-plan.mjs` checks the rules below for 1 to 24 bots (no overlaps, nothing outside the shell, entrance aisle clear, pads outside rooms, stable slots).
+Metres. x right, z away from the entrance, y up. Entrance at x = 0, z = 0. Same plane as `web/vr/layout.ts` (`world()` flips z for three.js). **`src/plan.mjs` is the reference implementation: port it to `layout.ts` and keep the numbers.** `node src/check-plan.mjs` checks the rules below for 1 to 24 bots (no overlaps, nothing outside the shell, entrance aisle clear, pads outside rooms, fixed seats, stable per-bot seats, next free desk, Dwight reserved, extra desks).
 
 ### Fixed sizes
 
@@ -58,10 +59,36 @@ Metres. x right, z away from the entrance, y up. Entrance at x = 0, z = 0. Same 
 
 ### What grows with the bot count
 
-`bots` = every Hermes profile except `default`. Chief (profile `chief`) sits in the corner office and is not in a pod. Everyone else takes a **desk slot**.
+`bots` = every Hermes profile except `default`. Chief (profile `chief`) sits in the corner office and the assistant (profile `assistant`) at reception; neither is in a pod. Everyone else takes a **seat** at a named pod desk.
 
-1. **Slots are stable.** A bot keeps its slot (store it with the bot like the voice, in its `dork_bot` meta, or in the page's localStorage until then). A new bot takes the lowest free slot. Removing a bot frees its slot and moves nobody. (`planFor(bots, {slots})`)
-2. **Pods.** Slot s is pod floor(s / 2), seat s mod 2 (0 = near desk, the bot faces away from the entrance; 1 = far desk, faces the entrance). Pods = ceil((highest used slot + 1) / 2). An odd count leaves one spare desk, tidy, with a plant.
+### Seats (Brennan, 2026-12-08; issue #100 comment)
+
+A seat is a named desk of the set. **Seats are stored per bot** (`{ botId: seatId }`, e.g. `{ mobile: 'jim' }`), never as a position in the profile list, so adding or removing a bot never moves the others. Code: `FIXED_SEATS`, `POD_SEATS`, `PROPOSED_SEATS`, `planFor(bots, { seats })` in `src/plan.mjs`.
+
+| Bot | Seat | Status |
+|---|---|---|
+| chief | **Michael's desk**, the corner glass office | set by Brennan |
+| assistant | **Pam's desk**, reception (sits behind the counter, faces the door; pad on the visitor side at 2.1, 1.5) | set by Brennan |
+| design | **Dwight's desk** (pod 0, near desk, slot 0) | set by Brennan |
+| mobile | Jim (faces Dwight across the pod divider) | **proposed, Brennan picks** |
+| schedules | Phyllis | **proposed, Brennan picks** |
+| systems | Oscar | **proposed, Brennan picks** |
+| homelab | Angela | **proposed, Brennan picks** |
+
+Why these four: Jim is Dwight's pod mate (the pair people know), so the bot Design works with most (mobile) faces Design. Phyllis, Oscar and Angela are the next set desks in the sales and accounting areas. Swap any of them: it is one entry per bot. **Do not apply the proposal until Brennan answers.** Until then each of the four takes the next free desk, and the seat is saved at first load (rule 4). Desks still free after the proposal: Stanley (drawn empty with its plate), Kevin, Ryan, Kelly, Toby, Creed, Meredith.
+
+Rules:
+
+1. **Fixed seats.** Michael and Pam have no pod slot. Dwight is Design's even while Design is away: no other bot is ever given it (a saved seat of `dwight` for anyone else is ignored).
+2. **Saved seat first.** A bot with a valid, free saved seat gets it. Two bots saved on one desk: the first keeps it, the second takes the next free desk.
+3. **A new bot takes the next free desk**, in this order: Jim, Phyllis, Stanley, Angela, Oscar, Kevin, Ryan, Kelly, Toby, Creed, Meredith (Dwight is reserved). That order is `POD_SEATS`; it puts Dwight and Jim in pod 0, Phyllis and Stanley in pod 1, and so on. Pairing is geometry (two desks face to face), not a claim about the show's exact layout.
+4. **Save the seat on first load** (write `{ botId: seatId }` once a bot has one), so a later removal never moves anybody. Removing a bot only empties its desk.
+5. **More bots than set desks:** extra desks in the same style (same desk, chair, monitor, plant), named **Desk 13, Desk 14, ...** (`desk-13`, ...), added pod by pod exactly like the set desks (the room grows as in the table below).
+6. **Plates.** Every pod desk carries a small plate with the seat name (Dwight, Jim, Desk 13), **empty desks too**. The hanging sign over an occupied desk still shows the bot name (kept from the locked README). Pam's plate is on the reception counter.
+7. Seat names are plain text on plates, as the issue allows for room names. No faces, no show likenesses, no show assets.
+
+1. **Seats are stable** (see Seats above; store `{ botId: seatId }` with the bot like the voice, in its `dork_bot` meta, or in the page's localStorage until then). (`planFor(bots, {seats})`)
+2. **Pods.** Seat order index s (slot) is pod floor(s / 2), seat s mod 2 (0 = near desk, the bot faces away from the entrance; 1 = far desk, faces the entrance). Pods = ceil((highest used slot + 1) / 2). An odd count leaves one spare desk, tidy, with a plant.
 3. **Columns.** 1 pod: 1 column; 2 to 4 pods: 2; 5 to 9: 3; 10 and up: 4. Columns fill from the centre aisle outward, right of the aisle first, then left (pod centres x = 1.6, -1.6, 4.8, -4.8). Rows go toward the back, 3.6 m each. More pods than 4 columns x any rows just add rows.
 4. **Shell.** The room is as wide as: left band (conference room or manager office, whichever is wider) + 0.4 + the pod columns + 0.4 + 4.0 (right band). Depth is max(12, sales floor end + 1.0, conference + manager office stack). The manager office stays in the back-left corner at every size, the warehouse in the back-right corner; walls, the drop ceiling, troffers, windows (one window per about 1.9 m of back wall) and signs are all generated from the rectangles.
 5. **Conference table.** Seats = bots at the table (all bots, at least 2). Table length = clamp(0.62 x seats-per-side + 0.5, 2.4, 6.0), width 1.2; chairs on both long sides at 0.62 m pitch plus one at each end. The room is table length + 2.2 m wide (4.6 m at the smallest). The table caps at 6.0 m (16 side seats + 2 heads = 18); beyond 18 bots the extras stand behind the chairs (not drawn in the comps).
@@ -74,33 +101,34 @@ Metres. x right, z away from the entrance, y up. Entrance at x = 0, z = 0. Same 
 | Bots | Pods (cols x rows) | Room W x D (m) | Area | Conference table | Troffers (real count) |
 |---|---|---|---|---|---|
 | 1 (Chief only) | 0 | 12.6 x 12.0 | 151 m2 | 2.4 m, 2 seats | 28 |
-| 2 | 1 (1 x 1) | 12.6 x 12.0 | 151 m2 | 2.4 m | 28 |
-| 4 | 2 (2 x 1) | 15.8 x 12.0 | 190 m2 | 2.4 m | 34 |
+| 2 (Chief, assistant) | 0 | 12.6 x 12.0 | 151 m2 | 2.4 m | 28 |
+| 4 | 1 (1 x 1) | 12.6 x 12.0 | 151 m2 | 2.4 m | 28 |
 | 5 | 2 (2 x 1) | 15.8 x 12.0 | 190 m2 | 2.4 m | 34 |
-| 6 | 3 (2 x 2) | 15.8 x 12.1 | 191 m2 | 2.4 m | 34 |
+| 6 | 2 (2 x 1) | 15.8 x 12.0 | 190 m2 | 2.4 m | 34 |
 | **7 (today)** | 3 (2 x 2) | 16.4 x 12.1 | 198 m2 | 3.0 m | 38 |
 | 9 | 4 (2 x 2) | 17.0 x 12.1 | 206 m2 | 3.6 m | 38 |
-| 10 | 5 (3 x 2) | 20.2 x 12.1 | 244 m2 | 3.6 m | 46 |
-| 12 | 6 (3 x 2) | 20.8 x 12.1 | 252 m2 | 4.2 m | 46 |
-| 14 | 7 (3 x 3) | 21.4 x 15.7 | 337 m2 | 4.8 m | 64 |
-| 16 | 8 (3 x 3) | 22.1 x 15.7 | 346 m2 | 5.5 m | 68 |
-| 20 | 10 (4 x 3) | 25.8 x 15.7 | 405 m2 | 6.0 m | 76 |
+| 10 | 4 (2 x 2) | 17.0 x 12.1 | 206 m2 | 3.6 m | 38 |
+| 12 | 5 (3 x 2) | 20.8 x 12.1 | 252 m2 | 4.2 m | 46 |
+| 14 | 6 (3 x 2) | 21.4 x 12.1 | 259 m2 | 4.8 m | 50 |
+| 16 | 7 (3 x 3) | 22.1 x 15.7 | 346 m2 | 5.5 m | 68 |
+| 20 | 9 (3 x 3) | 22.6 x 15.7 | 355 m2 | 6.0 m | 68 |
 
-(Bots 3, 8, 11 and others: run `node src/plan.mjs`.) `office-resize.png` shows 2, 4, 7 and 12.
+(Chief and the assistant no longer take pod desks and Dwight's desk is reserved, so N bots need about N - 2 pod desks. Run `node src/plan.mjs` for the other counts.) `office-resize.png` shows 2, 4, 7 and 12.
 
 ### The seven bots today (N = 7)
 
-Room x -8.8 .. 7.6, z 0 .. 12.1. Slot order follows the profile list; slots are saved after the first load.
+Room x -8.8 .. 7.6, z 0 .. 12.1. Seats as in the Seats table above (Jim, Phyllis, Oscar, Angela are the proposal, not final).
 
-| Bot | Slot | Desk (x, z) | Seat (x, z), facing | Pad (x, z) |
+| Bot | Seat (slot) | Desk (x, z) | Seat (x, z), facing | Pad (x, z) |
 |---|---|---|---|---|
-| assistant | 0 | 1.60, 5.29 | 1.60, 4.64, +z | 0.00, 5.29 |
-| design | 1 | 1.60, 6.11 | 1.60, 6.76, -z | 0.00, 6.11 |
-| homelab | 2 | -1.60, 5.29 | -1.60, 4.64, +z | 0.00, 5.29 |
-| mobile | 3 | -1.60, 6.11 | -1.60, 6.76, -z | 0.00, 6.11 |
-| schedules | 4 | 1.60, 8.90 | 1.60, 8.24, +z | 0.00, 8.90 |
-| systems | 5 | 1.60, 9.71 | 1.60, 10.36, -z | 0.00, 9.71 |
-| chief | corner office | -6.4, 10.75 (desk centre) | -6.4, 11.53, -z (behind the desk, faces the door) | -5.5, 8.9 (just inside the door, faces +z) |
+| assistant | Pam (reception) | counter 1.90, 2.60 | 2.00, 3.60, -z (behind the counter, faces the door) | 2.10, 1.50 (visitor side, faces +z) |
+| design | Dwight (0) | 1.60, 5.29 | 1.60, 4.64, +z | 0.00, 5.29 |
+| mobile | Jim (1), proposed | 1.60, 6.11 | 1.60, 6.76, -z | 0.00, 6.11 |
+| schedules | Phyllis (2), proposed | -1.60, 5.29 | -1.60, 4.64, +z | 0.00, 5.29 |
+| (empty) | Stanley (3) | -1.60, 6.11 | none, tidy desk with its plate | none |
+| homelab | Angela (4), proposed | 1.60, 8.90 | 1.60, 8.24, +z | 0.00, 8.90 |
+| systems | Oscar (5), proposed | 1.60, 9.71 | 1.60, 10.36, -z | 0.00, 9.71 |
+| chief | Michael (corner office) | -6.4, 10.75 (desk centre) | -6.4, 11.53, -z (behind the desk, faces the door) | -5.5, 8.9 (just inside the door, faces +z) |
 
 (Chief: `managerDesk` in `plan.mjs`: desk x0 + 2.4, z1 - 1.35, seat 0.78 m behind it, pad just inside the door at x1 - 1.1, z0 + 1.0.)
 
@@ -284,7 +312,9 @@ Files: `src/plan.mjs` (floor plan rules), `src/office.mjs` (the set), `src/bot.m
 ## 10. For Chief
 
 0. **Brennan's OK** on the renders and the sound sample. Then Chief posts the go to Mobile; Mobile builds from section 2 (plan), 3 (bots), 4 and 5 (look and budget), 7 (audio).
-1. Desk slots: stored with the bot (`dork_bot` meta) or in the page's localStorage first? Design suggests meta so Frame, desktop and phone agree.
+1. Seats: stored with the bot (`dork_bot` meta, `seatId` next to the voice) or in the page's localStorage first? Design suggests meta so Frame, desktop and phone agree.
+1a. **Brennan to pick seats** for mobile, systems, schedules, homelab (proposal in Seats; `office-seats.png`). Design does not assign them.
+1b. Seat names are the show's character names as plain text plates (Brennan, issue comment 2026-12-08). Say if Brennan wants the plates generic.
 2. Themes: this room is one fixed daytime office; the four app themes no longer recolour it (section 4). Say if Brennan wants otherwise.
 3. The hanging desk name signs are kept from the locked comps but are not in the show's set; they are what makes a bot readable from the aisle. Easy to drop if Brennan wants the room purer.
 4. The company name is on signs as plain text, as the issue allows. The repo is public: if that worries Brennan, the sign texture is one canvas (`poster('dunder')` in `tex.mjs`).

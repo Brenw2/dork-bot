@@ -24,9 +24,12 @@
   .swg img{width:100%;aspect-ratio:1.3;object-fit:cover;border-radius:8px;display:block;margin-bottom:6px}
   .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
   .chip{display:flex;align-items:center;gap:8px;background:#23262c;border-radius:10px;padding:6px 12px 6px 6px;font-size:13px}
+  .seatw{position:absolute;inset:0}.seath{position:absolute;left:28px;top:22px;width:310px}.seath h2{margin:0 0 6px;font-size:26px}.seath .sub{color:#9aa0aa;font-size:14px;line-height:1.35}
+  .seath table{border-collapse:collapse;margin-top:14px;font-size:15px;width:100%}.seath td{padding:6px 4px;border-bottom:1px solid #2b3038}.seath td i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:7px}.seath .ok{color:#8fd19e}.seath .pr{color:#aeb3bd}
   .chip i{width:26px;height:26px;border-radius:7px;display:block;border:1px solid #0006}
 </style>
 <body>
+<section class="shot" id="office-seats"></section>
 <section class="shot" id="office-birds-eye"></section>
 <section class="shot" id="office-entrance"></section>
 <section class="shot" id="office-sales-floor"></section>
@@ -39,7 +42,7 @@
 <section class="shot sw" id="office-materials"></section>
 <script type="module">
 import * as THREE from 'three';
-import { planFor, areaOf } from './plan.mjs';
+import { planFor, areaOf, PROPOSED_SEATS, FIXED_SEATS, seatName, POD_SEATS, DESK } from './plan.mjs';
 import { buildOffice, hideCeiling, stats } from './office.mjs';
 import * as T from './tex.mjs';
 
@@ -87,7 +90,9 @@ const fmt = (n) => n.toLocaleString('en-US');
 const log = [];
 
 // ---- N = 7 (the seven real bots)
-const plan7 = planFor(SEVEN);
+// Seats: Chief at Michael, assistant at Pam, design at Dwight (Brennan). The other four are PROPOSED (not assigned) until Brennan picks.
+const SEATS = PROPOSED_SEATS;
+const plan7 = planFor(SEVEN, { seats: SEATS });
 const b7 = bots(SEVEN);
 const o7 = buildOffice(plan7, b7);
 const st7 = stats(o7.root);
@@ -103,8 +108,45 @@ const full = (id, scene, camera, title, sub, ceilingHidden = false, root = o7.ro
 };
 const mid = (p) => (p.room.x0 + p.room.x1) / 2;
 
+// ---- seat map: a plan view drawn from plan.mjs, by bot
+{
+  const p = plan7;
+  const bl = Object.fromEntries(b7.map((b) => [b.id, b]));
+  const sc = 64, ox = 14 - p.room.x0 * sc, oy = 34;
+  const X = (x) => ox + x * sc, Z = (z) => oy + z * sc;
+  const rect = (r, fill, stroke, extra = '') => `<rect x="${X(r.x0)}" y="${Z(r.z0)}" width="${(r.x1 - r.x0) * sc}" height="${(r.z1 - r.z0) * sc}" fill="${fill}" stroke="${stroke}" ${extra}/>`;
+  const fixedBy = Object.fromEntries(Object.entries(FIXED_SEATS).map(([b, id]) => [id, b]));
+  let g = rect(p.room, '#1c1f25', '#4a505b', 'stroke-width="3"') + rect(p.conf, '#232830', '#5b6470') + rect(p.manager, '#232830', '#5b6470') + rect(p.kitchen, '#232830', '#5b6470') + rect(p.annex, '#232830', '#5b6470') + rect(p.warehouse, '#232830', '#5b6470');
+  const lab = (t, x, y, c = '#8b919c', sz = 17) => `<text x="${X(x)}" y="${Z(y)}" fill="${c}" font-size="${sz}" text-anchor="middle">${t}</text>`;
+  g += lab('Conference Room', (p.conf.x0 + p.conf.x1) / 2, p.conf.z0 + 0.5) + lab('Kitchen', (p.kitchen.x0 + p.kitchen.x1) / 2, p.kitchen.z0 + 0.5) + lab('Annex', (p.annex.x0 + p.annex.x1) / 2, p.annex.z0 + 0.5) + lab('Warehouse', (p.warehouse.x0 + p.warehouse.x1) / 2, p.warehouse.z0 + 0.5) + lab('Entrance', 0, -0.35, '#aeb3bd');
+  const r = p.reception;
+  const desk = (cx, cz, w, d, seat, bot, kind) => {
+    const b = bot && bl[bot];
+    const fill = b ? b.color : '#2b3038';
+    const tag = kind === 'fixed' ? 'fixed' : kind === 'proposed' ? 'proposed' : '';
+    return `<rect x="${X(cx - w / 2)}" y="${Z(cz - d / 2)}" width="${w * sc}" height="${d * sc}" rx="4" fill="${fill}" fill-opacity="${b ? 0.9 : 1}" stroke="${b ? '#fff' : '#555c68'}" stroke-width="${b ? 2 : 1}" ${kind === 'proposed' ? 'stroke-dasharray="5 3"' : ''}/>` +
+      `<text x="${X(cx)}" y="${Z(cz) - 1}" fill="${b ? '#101216' : '#9aa0aa'}" font-size="18" font-weight="700" text-anchor="middle">${seat}</text>` +
+      `<text x="${X(cx)}" y="${Z(cz) + 16}" fill="${b ? '#101216' : '#6f7682'}" font-size="14" text-anchor="middle">${bot || 'empty'}</text>`;
+  };
+  g += desk(r.x, r.z, r.w, r.d, 'Pam', p.receptionDesk.bot, 'fixed') + lab('Reception', r.x, r.z - 0.55, '#aeb3bd');
+  g += desk(p.managerDesk.x, p.managerDesk.z, p.managerDesk.w, p.managerDesk.d, 'Michael', p.managerDesk.bot, 'fixed');
+  const used = new Map(p.desks.map((d) => [d.slot, d]));
+  p.pods_.forEach((pod) => [0, 1].forEach((sd) => {
+    const slot = pod.index * 2 + sd;
+    const d = used.get(slot);
+    const z = pod.z + (sd === 0 ? -1 : 1) * (DESK.d + 0.06) / 2;
+    const id = d ? d.seatId : POD_SEATS[slot] ?? 'desk-' + (slot + 1);
+    const kind = d ? (fixedBy[id] === d.bot ? 'fixed' : SEATS[d.bot] === id ? 'proposed' : '') : '';
+    g += desk(pod.x, z, DESK.w, DESK.d, seatName(id), d && d.bot, kind);
+  }));
+  const rows = [['chief', 'Michael', 'Brennan: set'], ['assistant', 'Pam', 'Brennan: set'], ['design', 'Dwight', 'Brennan: set'], ...Object.entries(PROPOSED_SEATS).map(([b, s]) => [b, seatName(s), 'proposed, Brennan picks'])];
+  const tbl = rows.map(([b, s, st], i) => `<tr><td><i style="background:${bl[b].color}"></i>${b}</td><td>${s}</td><td class="${st.startsWith('Brennan') ? 'ok' : 'pr'}">${st}</td></tr>`).join('');
+  el('office-seats').innerHTML = `<div class="seatw"><div class="seath"><h2>Seat map, by bot</h2><div class="sub">Seats are stored per bot. Solid = Brennan set it. Dashed = proposed only. Plan view from the entrance (top edge), example data.</div><table>${tbl}</table><div class="sub" style="margin-top:12px">Any other bot takes the next free desk after Dwight in this order:<br>${POD_SEATS.join(', ')}, then Desk 13, 14, ... in the same style.</div></div><svg width="1070" height="820" viewBox="0 0 1070 820" font-family="Inter, system-ui, sans-serif" style="position:absolute;left:340px;top:40px">${g}</svg></div>`;
+}
+
+
 full('office-birds-eye', o7.scene, cam(46, W, Hh, [mid(plan7) + 0.3, 21, -3.2], [mid(plan7) + 0.3, 0, 6.4]),
-  'The floor from above', 'Example data: 7 bots (six at pods, Chief in the corner office). Reception by the door, sales floor with desk pairs, glass conference room and glass manager office on the left, kitchen, annex and warehouse on the right. Ceiling hidden for this view.', true);
+  'The floor from above', 'Example data: 7 bots (Chief at Michael\u2019s corner office, the assistant at Pam\u2019s reception, five at pod desks with their seat names on the plates). Reception by the door, sales floor with desk pairs, glass conference room and glass manager office on the left, kitchen, annex and warehouse on the right. Ceiling hidden for this view.', true);
 full('office-entrance', o7.scene, cam(78, W, Hh, [-0.7, 1.55, 0.45], [-0.2, 1.3, 9]),
   'From the door', 'Eye height 1.55 m at the entrance. Company sign over reception, drop ceiling with fluorescent troffers, carpet, the glass conference room left, the manager office behind it.');
 full('office-sales-floor', o7.scene, cam(74, W, Hh, [-0.4, 1.5, 3.4], [1.5, 0.95, 7.2]),
@@ -147,7 +189,7 @@ full('office-manager', o7.scene, cam(76, W, Hh, [0.2, 1.6, 8.3], [-6.0, 1.1, 10.
   const ns = [[2, ['assistant', 'chief']], [4, ['assistant', 'design', 'mobile', 'chief']], [7, SEVEN], [12, [...SEVEN.slice(0, 6), ...MORE.slice(0, 5), 'chief']]];
   let html = '<div class="quad">';
   for (const [n, names] of ns) {
-    const p = planFor(names);
+    const p = planFor(names, { seats: SEATS });
     const bl = bots(names);
     const o = n === 7 ? o7 : buildOffice(p, bl, { shadows: true });
     hideCeiling(o.root, true);
@@ -189,7 +231,7 @@ for (const l of log) console.log(l);
   const { triCount } = await import('./bot.mjs');
   for (const n of [1, 2, 4, 7, 12, 16, 20]) {
     const names = n <= 7 ? SEVEN.slice(0, n - 1).concat('chief') : [...SEVEN.slice(0, 6), ...Array.from({ length: n - 7 }, (_, i) => `bot${i + 1}`), 'chief'];
-    const p = planFor(names);
+    const p = planFor(names, { seats: SEATS });
     const o = buildOffice(p, bots(names), { shadows: false });
     const s = stats(o.root);
     const botTris = o.ctx.bots.reduce((a, b) => a + triCount(b.bot), 0);
