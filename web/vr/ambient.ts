@@ -19,13 +19,14 @@ export interface Prefs {
 export const clampVolume = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, Math.round(v * 100) / 100)) : DEFAULT_VOLUME);
 export const stepVolume = (v: number, dir: 1 | -1) => clampVolume(Math.round((v + dir * VOLUME_STEP) * 100) / 100);
 
-/** Saved choice from localStorage: on at 20 % unless the reader changed it. Bad data falls back to the defaults. */
+/** Saved choice from localStorage: OFF at 20 % until the reader has turned it on (Brennan, 2026-12-07). Bad data falls back to the defaults. */
+export const DEFAULT_ON = false;
 export function parsePrefs(raw: string | null): Prefs {
   try {
     const p = JSON.parse(raw ?? 'null') as Partial<Prefs> | null;
-    return { on: typeof p?.on === 'boolean' ? p.on : true, volume: typeof p?.volume === 'number' ? clampVolume(p.volume) : DEFAULT_VOLUME };
+    return { on: typeof p?.on === 'boolean' ? p.on : DEFAULT_ON, volume: typeof p?.volume === 'number' ? clampVolume(p.volume) : DEFAULT_VOLUME };
   } catch {
-    return { on: true, volume: DEFAULT_VOLUME };
+    return { on: DEFAULT_ON, volume: DEFAULT_VOLUME };
   }
 }
 
@@ -65,6 +66,7 @@ export const EVERY = {
   phone: [55, 140],
   printer: [80, 220],
   cup: [35, 110],
+  murmur: [9, 28],
 } as const;
 
 // ---- the control panel drawn in the room (hit-tested by the pointer / controller ray)
@@ -99,7 +101,7 @@ export interface Ambient {
   onChange(fn: (p: Prefs) => void): void;
 }
 
-const STORE = 'dorkbot.vr.ambient';
+const STORE = 'dorkbot.vr.ambient.v2'; // v2: the sound was rebuilt and starts OFF, so a choice saved for the old noisy one is not carried over
 
 export function createAmbient(rng: () => number = Math.random): Ambient {
   let prefs = parsePrefs(typeof localStorage === 'undefined' ? null : localStorage.getItem(STORE));
@@ -138,11 +140,10 @@ export function createAmbient(rng: () => number = Math.random): Ambient {
     }
     return buf;
   }
-  const noiseSrc = (loop = true) => {
+  const noiseSrc = () => {
     const s = ctx!.createBufferSource();
     s.buffer = noise;
-    s.loop = loop;
-    return s;
+    return s; // one-shot only: nothing loops
   };
   // a source at a place: inverse distance, so a far-off phone is quiet, a near keyboard is clear
   function panner(s: Spot, refDistance = 1.5): PannerNode {
@@ -165,80 +166,43 @@ export function createAmbient(rng: () => number = Math.random): Ambient {
     g.gain.exponentialRampToValueAtTime(0.0001, at + attack + hold + release);
   };
 
-  // ---- beds that never stop
-  function beds() {
-    const c = ctx!;
-    // HVAC: low rumble + air
-    const rumble = noiseSrc();
-    const lp = c.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 220;
-    const rg = c.createGain();
-    rg.gain.value = 0.45;
-    rumble.connect(lp).connect(rg).connect(room);
-    rumble.start();
-    const air = noiseSrc();
-    const bp = c.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 1400;
-    bp.Q.value = 0.4;
-    const ag = c.createGain();
-    ag.gain.value = 0.035;
-    air.connect(bp).connect(ag).connect(room);
-    air.start(rng() * 2);
-    // fluorescent hum: mains 120 Hz and a little 240
-    for (const [hz, g] of [[120, 0.02], [240, 0.008], [360, 0.003]] as const) {
-      const o = c.createOscillator();
-      o.frequency.value = hz;
-      const og = c.createGain();
-      og.gain.value = g;
-      o.connect(og).connect(room);
-      o.start();
-    }
-    // murmur: noise through two voice-band filters, the level wandering at about syllable rate, from the open plan
-    const m = noiseSrc();
-    const f1 = c.createBiquadFilter();
-    f1.type = 'bandpass';
-    f1.frequency.value = 520;
-    f1.Q.value = 2.2;
-    const f2 = c.createBiquadFilter();
-    f2.type = 'bandpass';
-    f2.frequency.value = 1500;
-    f2.Q.value = 2.5;
-    const mix = c.createGain();
-    mix.gain.value = 0.9;
-    const wob = c.createGain();
-    wob.gain.value = 0.5;
-    for (const [rate, depth] of [[3.1, 0.25], [0.37, 0.2]] as const) {
-      const lfo = c.createOscillator();
-      lfo.frequency.value = rate;
-      const lg = c.createGain();
-      lg.gain.value = depth;
-      lfo.connect(lg).connect(wob.gain);
-      lfo.start();
-    }
-    const mp = panner(SPOTS.murmur, 3);
-    m.connect(f1).connect(mix);
-    m.connect(f2).connect(mix);
-    mix.connect(wob).connect(mp);
-    m.start(rng() * 2);
-    // fridge in the break room
-    const fo = c.createOscillator();
-    fo.type = 'sawtooth';
-    fo.frequency.value = 50;
-    const flp = c.createBiquadFilter();
-    flp.type = 'lowpass';
-    flp.frequency.value = 160;
-    const fg = c.createGain();
-    fg.gain.value = 0.06;
-    fo.connect(flp).connect(fg).connect(panner(SPOTS.fridge, 1.2));
-    fo.start();
-  }
+  // ---- no beds. The old always-on layer (HVAC rumble + air, mains hum, filtered-noise murmur, fridge saw) was
+  // broadband noise that sounded like a fan or wind (Brennan, 2026-12-07). Everything now is a short, separate event.
 
   // ---- one-off sounds
+  /** Distant talk from the open plan: a few soft voiced syllables (a buzzing tone shaped by two vowel filters), not noise. */
+  function murmur() {
+    const c = ctx!;
+    const out = panner(SPOTS.murmur, 3);
+    let at = t();
+    const syllables = 3 + Math.floor(rng() * 5);
+    const base = 95 + rng() * 120; // a low or a higher voice
+    for (let i = 0; i < syllables; i++) {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(base * (0.9 + rng() * 0.25), at);
+      const f1 = c.createBiquadFilter();
+      f1.type = 'bandpass';
+      f1.frequency.value = 400 + rng() * 300;
+      f1.Q.value = 4;
+      const f2 = c.createBiquadFilter();
+      f2.type = 'bandpass';
+      f2.frequency.value = 1100 + rng() * 900;
+      f2.Q.value = 5;
+      const g = c.createGain();
+      const len = 0.09 + rng() * 0.12;
+      env(g, at, 0.035, 0.03, len, 0.07);
+      o.connect(f1).connect(g);
+      o.connect(f2).connect(g);
+      g.connect(out);
+      o.start(at);
+      o.stop(at + len + 0.2);
+      at += len + 0.08 + rng() * 0.12 + (rng() > 0.7 ? 0.25 : 0);
+    }
+  }
   function click(at: number, out: AudioNode) {
     const c = ctx!;
-    const s = noiseSrc(false);
+    const s = noiseSrc();
     const f = c.createBiquadFilter();
     f.type = 'bandpass';
     f.frequency.value = 2200 + rng() * 1800;
@@ -295,30 +259,14 @@ export function createAmbient(rng: () => number = Math.random): Ambient {
     }
   }
   function printer() {
-    const c = ctx!;
+    // the paper feeding: separate soft mechanical ticks, about 14 a second (no noise swell, that sounded like a fan)
     const out = panner(SPOTS.printer, 2);
-    const a = t();
-    const dur = 3 + rng() * 3;
-    const s = noiseSrc();
-    const bp = c.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 1100;
-    bp.Q.value = 1.2;
-    const g = c.createGain();
-    g.gain.value = 0;
-    // the paper feeding: a chop at about 14 Hz under a swell
-    const chop = c.createOscillator();
-    chop.type = 'square';
-    chop.frequency.value = 14;
-    const cg = c.createGain();
-    cg.gain.value = 0.03;
-    chop.connect(cg).connect(g.gain);
-    env(g, a, 0.07, 0.4, dur, 0.4);
-    s.connect(bp).connect(g).connect(out);
-    s.start(a);
-    chop.start(a);
-    s.stop(a + dur + 1);
-    chop.stop(a + dur + 1);
+    let at = t();
+    const ticks = Math.round((3 + rng() * 3) * 14);
+    for (let i = 0; i < ticks; i++) {
+      click(at, out);
+      at += 0.06 + rng() * 0.02;
+    }
   }
   function cup() {
     const c = ctx!;
@@ -341,6 +289,7 @@ export function createAmbient(rng: () => number = Math.random): Ambient {
     ['phone', phone],
     ['printer', printer],
     ['cup', cup],
+    ['murmur', murmur],
   ];
   function schedule(name: keyof typeof EVERY, fn: () => void, first: boolean) {
     // the first one comes sooner so the office is alive right away
@@ -397,7 +346,6 @@ export function createAmbient(rng: () => number = Math.random): Ambient {
       room.frequency.value = OPEN_HZ;
       room.Q.value = 0.5;
       room.connect(duckNode).connect(master).connect(ctx.destination);
-      beds();
       apply();
     },
     prefs: () => prefs,

@@ -45,10 +45,12 @@ await page.goto('http://127.0.0.1:8765/');
 await page.waitForFunction(() => window.__vr, null, { timeout: 30000 });
 const out = {};
 out.beforeGesture = await page.evaluate(() => window.__level(500));
-await page.click('#sound'); // first gesture: turns it off (it starts on), then on again
+await page.click('#sound'); // first gesture: it starts OFF, so this turns it on
 await page.waitForTimeout(500);
 out.afterFirstClick = { text: await page.textContent('#sound'), info: await page.evaluate(() => window.__vr.ambient.info()) };
-await page.click('#sound');
+await page.click('#sound'); // off
+await page.waitForTimeout(800);
+await page.click('#sound'); // on again
 await page.waitForTimeout(800);
 out.on20 = { text: await page.textContent('#sound'), vol: await page.inputValue('#volume'), level: await page.evaluate(() => window.__level()), info: await page.evaluate(() => window.__vr.ambient.info()) };
 await page.evaluate(() => window.__vr.ambient.duck('voice', true));

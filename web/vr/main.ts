@@ -495,11 +495,18 @@ const apiJson = async (path: string, body: unknown) => {
   return JSON.parse(text) as Record<string, unknown>;
 };
 
+// True from the trigger press until its release. The mic can take a moment to open (first press, or a stream that
+// went inactive), and the release may come first: without this, recording started after the release and never
+// stopped, so every later press was ignored ("talking does not work").
+let held = false;
+
 async function startTalk() {
-  if (recording || busy || !manager || bots.size === 0) return;
+  if (held || recording || busy || !manager || bots.size === 0) return;
+  held = true;
   target = currentTarget();
   try {
     const s = await ensureMic();
+    if (!held) return; // let go before the mic was ready
     voice?.pause();
     for (const b of bots.values()) {
       b.talking = false;
@@ -514,12 +521,21 @@ async function startTalk() {
     talkBtn.classList.add('on');
     say(target ? `Listening to ${bots.get(target)?.name}… release to send.` : 'Listening… say a bot’s name first, or face a bot.');
   } catch (e) {
+    held = false;
+    recording = false;
+    ambient.duck('talk', false);
+    talkBtn.classList.remove('on');
     say(`Mic: ${e instanceof Error ? e.message : e}`, true);
   }
 }
 
 async function stopTalk() {
-  if (!recording || !rec) return;
+  const wasHeld = held;
+  held = false;
+  if (!recording || !rec) {
+    if (wasHeld && !busy) say('Too short. Hold the trigger while you talk.');
+    return;
+  }
   recording = false;
   ambient.duck('talk', false);
   talkBtn.classList.remove('on');
