@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"../../../../node_modules/three/build/three.module.js","three/addons/":"../../../../node_modules/three/examples/jsm/"}}</script>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const files = await (await fetch('../bots/manifest.json')).json();
+const res = [];
+for (const f of files) {
+  const g = await new GLTFLoader().loadAsync('../bots/' + f.file);
+  const mats = new Set(); const names = new Set(); let tris = 0, skinned = 0;
+  g.scene.traverse((o) => { names.add(o.name); if (o.isMesh) { mats.add(o.material.name); tris += o.geometry.index ? o.geometry.index.count / 3 : o.geometry.attributes.position.count / 3; } });
+  const need = ['Bot', 'rig', 'hips', 'torso', 'headJ', 'shL', 'shR', 'elL', 'elR', 'mouth', 'alert'];
+  const missing = need.filter((n) => !names.has(n));
+  // play each clip and make sure the mixer finds all its tracks
+  const mixer = new THREE.AnimationMixer(g.scene);
+  const clipInfo = g.animations.map((a) => { const act = mixer.clipAction(a); act.play(); mixer.update(0.2); return `${a.name}:${a.tracks.length}`; });
+  res.push({ file: f.file, tris, mats: [...mats].sort().join(','), missing, clips: clipInfo.join(' ') });
+}
+window.__res = res;
+document.body.dataset.ready = '1';
+</script>

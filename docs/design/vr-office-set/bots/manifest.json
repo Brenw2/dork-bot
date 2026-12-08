@@ -1,0 +1,138 @@
+[
+  {
+    "file": "robot-square.glb",
+    "character": "robot",
+    "look": "Square",
+    "variant": 0,
+    "triangles": 1076,
+    "bytes": 129368
+  },
+  {
+    "file": "robot-round.glb",
+    "character": "robot",
+    "look": "Round",
+    "variant": 1,
+    "triangles": 1256,
+    "bytes": 133980
+  },
+  {
+    "file": "robot-tall.glb",
+    "character": "robot",
+    "look": "Tall",
+    "variant": 2,
+    "triangles": 1076,
+    "bytes": 129392
+  },
+  {
+    "file": "cat-classic.glb",
+    "character": "cat",
+    "look": "Classic",
+    "variant": 0,
+    "triangles": 1468,
+    "bytes": 153816
+  },
+  {
+    "file": "cat-tabby.glb",
+    "character": "cat",
+    "look": "Tabby",
+    "variant": 1,
+    "triangles": 1504,
+    "bytes": 159208
+  },
+  {
+    "file": "ghost-classic.glb",
+    "character": "ghost",
+    "look": "Classic",
+    "variant": 0,
+    "triangles": 848,
+    "bytes": 90288
+  },
+  {
+    "file": "ghost-pointy.glb",
+    "character": "ghost",
+    "look": "Pointy",
+    "variant": 1,
+    "triangles": 860,
+    "bytes": 92256
+  },
+  {
+    "file": "frog-classic.glb",
+    "character": "frog",
+    "look": "Classic",
+    "variant": 0,
+    "triangles": 1380,
+    "bytes": 134492
+  },
+  {
+    "file": "frog-prince.glb",
+    "character": "frog",
+    "look": "Prince",
+    "variant": 1,
+    "triangles": 1452,
+    "bytes": 146088
+  },
+  {
+    "file": "slime-classic.glb",
+    "character": "slime",
+    "look": "Classic",
+    "variant": 0,
+    "triangles": 1144,
+    "bytes": 122536
+  },
+  {
+    "file": "slime-sprout.glb",
+    "character": "slime",
+    "look": "Sprout",
+    "variant": 1,
+    "triangles": 1260,
+    "bytes": 130280
+  },
+  {
+    "file": "owl-tufted.glb",
+    "character": "owl",
+    "look": "Tufted",
+    "variant": 0,
+    "triangles": 1348,
+    "bytes": 138744
+  },
+  {
+    "file": "owl-round.glb",
+    "character": "owl",
+    "look": "Round",
+    "variant": 1,
+    "triangles": 1332,
+    "bytes": 135248
+  },
+  {
+    "file": "alien-classic.glb",
+    "character": "alien",
+    "look": "Classic",
+    "variant": 0,
+    "triangles": 1224,
+    "bytes": 131140
+  },
+  {
+    "file": "alien-cyclops.glb",
+    "character": "alien",
+    "look": "Cyclops",
+    "variant": 1,
+    "triangles": 1204,
+    "bytes": 127724
+  },
+  {
+    "file": "bear-bear.glb",
+    "character": "bear",
+    "look": "Bear",
+    "variant": 0,
+    "triangles": 1548,
+    "bytes": 141684
+  },
+  {
+    "file": "bear-bunny.glb",
+    "character": "bear",
+    "look": "Bunny",
+    "variant": 1,
+    "triangles": 1548,
+    "bytes": 141960
+  }
+]
