@@ -93,10 +93,14 @@ export function createRelay(cfg) {
     const headers = {};
     for (const [k, v] of Object.entries(req.headers)) if (!HOP.has(k)) headers[k] = v;
     headers.host = base.host;
+    const t0 = Date.now();
     const mod = base.protocol === 'https:' ? https : http;
     const up = mod.request(
       { host: base.hostname, port: base.port || (base.protocol === 'https:' ? 443 : 80), method: req.method, path: (base.pathname.replace(/\/$/, '') || '') + rest, headers, agent: agents[which] },
       (r) => {
+        // One line per call (method, path without its query, status, ms): enough to see on the Frame whether the
+        // talk calls reached Hermes. No headers, bodies or tokens are ever logged.
+        if (cfg.log !== false) console.log(`${new Date().toISOString()} ${req.method} /r/${which}${rest.split('?')[0]} -> ${r.statusCode} ${Date.now() - t0}ms`);
         const out = {};
         for (const [k, v] of Object.entries(r.headers)) if (!HOP.has(k)) out[k] = v;
         out['cache-control'] = 'no-store';
@@ -106,6 +110,7 @@ export function createRelay(cfg) {
       },
     );
     up.on('error', (e) => {
+      console.log(`${new Date().toISOString()} ${req.method} /r/${which}${rest.split('?')[0]} -> ERROR ${e.message}`);
       if (res.headersSent) return res.destroy();
       res.writeHead(502, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ error: `relay: can't reach ${which}: ${e.message}` }));

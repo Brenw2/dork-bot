@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { DESKS, ROOMS } from '../web/vr/layout';
 import {
-  DEFAULT_VOLUME, DUCK_LEVEL, EVERY, MUFFLED_HZ, OPEN_HZ, PANEL, PANEL_BUTTONS, SPOTS,
+  DEFAULT_ON, DEFAULT_VOLUME, DUCK_LEVEL, EVERY, MUFFLED_HZ, OPEN_HZ, PANEL, PANEL_BUTTONS, SPOTS,
   clampVolume, cutoffFor, duckGain, glassRoomAt, masterGain, nextDelay, panelHit, parsePrefs, stepVolume,
 } from '../web/vr/ambient';
 
 describe('VR ambient: defaults and the saved choice', () => {
-  it('is on and quiet (20 %) unless the reader changed it', () => {
-    expect(parsePrefs(null)).toEqual({ on: true, volume: DEFAULT_VOLUME });
+  it('is OFF (and at 20 %) until the reader turns it on', () => {
+    expect(parsePrefs(null)).toEqual({ on: false, volume: DEFAULT_VOLUME });
+    expect(DEFAULT_ON).toBe(false);
     expect(DEFAULT_VOLUME).toBe(0.2);
-    expect(parsePrefs('not json')).toEqual({ on: true, volume: 0.2 });
+    expect(parsePrefs('not json')).toEqual({ on: false, volume: 0.2 });
+    expect(parsePrefs('{"on":true,"volume":0.5}')).toEqual({ on: true, volume: 0.5 });
     expect(parsePrefs('{"on":false,"volume":0.5}')).toEqual({ on: false, volume: 0.5 });
   });
   it('clamps the volume to 0..1 and ignores junk', () => {
@@ -73,6 +77,18 @@ describe('VR ambient: where sounds come from', () => {
       expect(s.z).toBeLessThan(ROOMS.break.z1);
     }
     expect(glassRoomAt(SPOTS.murmur)).toBeNull();
+  });
+});
+
+describe('VR ambient: no whoosh', () => {
+  const src = readFileSync(path.join(__dirname, '../web/vr/ambient.ts'), 'utf8');
+  it('has no always-on bed (rumble, air, hum, noise murmur): only separate events', () => {
+    expect(src).not.toMatch(/function beds|beds\(\)/);
+    // nothing loops: no `loop = true` anywhere (the old fan/wind was a looping noise buffer)
+    expect(src).not.toMatch(/\.loop\s*=\s*true|s\.loop\s*=\s*loop/);
+  });
+  it('makes the murmur, the printer and the keys as events', () => {
+    expect(Object.keys(EVERY)).toEqual(expect.arrayContaining(['keys', 'chair', 'phone', 'printer', 'cup', 'murmur']));
   });
 });
 
