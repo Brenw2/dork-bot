@@ -1,5 +1,7 @@
 # Dork Bot VR office: LOCKED
 
+**Look superseded 2026-12-07 by `../vr-office-set/` (issue #100, waiting for Brennan's OK): faithful office-set room, 3D bots, resizable floor plan. The interaction rules below stay.**
+
 **Status: LOCKED 2026-12-03, waiting for Brennan's OK on the screenshots.** Design, issue #85 step 1, third round. Round 1 was bots floating in a half circle (Brennan did not like it). Round 2 was a plain pixel office. Round 3 (this one) keeps the office and themes it as a small paper-company branch, a nod to a well-known TV office, as Brennan asked on #85. Chief signs off as PO. Base: main fa31735. Refs #85. The WebXR spike (step 2) starts only after Brennan says OK, and is a separate PR.
 
 **Rules for the nod:** original art only. No logos, no show names or trademarks on any sign, no actor likenesses, no copied props. The signs say plain words (Reception, Manager, Conference, Break room, Warehouse). The bots keep their own pixel sprites.

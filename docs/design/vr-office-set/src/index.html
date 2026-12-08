@@ -1,0 +1,242 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Dork Bot VR office: faithful office set (issue #100)</title>
+<script type="importmap">{"imports":{"three":"../../../../node_modules/three/build/three.module.js","three/addons/":"../../../../node_modules/three/examples/jsm/"}}</script>
+<style>
+  body{margin:0;background:#15171b;color:#e8eaed;font:15px/1.3 Inter,system-ui,sans-serif}
+  .shot{width:1600px;height:900px;box-sizing:border-box;position:relative;overflow:hidden;background:#15171b}
+  .shot img.full{width:1600px;height:900px;display:block}
+  .cap{position:absolute;left:0;right:0;bottom:0;padding:34px 28px 16px;background:linear-gradient(transparent,rgba(10,11,13,.86));font-size:18px}
+  .cap b{font-size:22px;font-weight:600}
+  .cap span{display:block;color:#b7bcc6;font-size:15px;margin-top:3px}
+  .pair{display:grid;grid-template-columns:1fr 1fr;gap:6px;height:100%}
+  .pair .v{position:relative;overflow:hidden}
+  .pair .v img{width:100%;height:100%;object-fit:cover;display:block}
+  .quad{height:calc(100% - 78px)!important;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:6px;height:100%}
+  .quad .v{position:relative;overflow:hidden;background:#aab4bf}
+  .quad .v img{width:100%;height:100%;object-fit:contain;display:block}
+  .tag{position:absolute;left:12px;top:10px;background:rgba(15,17,20,.82);padding:6px 12px;border-radius:10px;font-size:17px}
+  .tag small{color:#aeb3bd;font-size:13px;margin-left:6px}
+  .sw{padding:26px 34px}
+  .sw h2{margin:0 0 4px;font-size:26px}.sw .sub{color:#9aa0aa;margin-bottom:16px}
+  .swg{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+  .swg div{background:#23262c;border-radius:12px;padding:8px;font-size:13px;color:#aeb3bd}
+  .swg img{width:100%;aspect-ratio:1.3;object-fit:cover;border-radius:8px;display:block;margin-bottom:6px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+  .chip{display:flex;align-items:center;gap:8px;background:#23262c;border-radius:10px;padding:6px 12px 6px 6px;font-size:13px}
+  .seatw{position:absolute;inset:0}.seath{position:absolute;left:28px;top:22px;width:310px}.seath h2{margin:0 0 6px;font-size:26px}.seath .sub{color:#9aa0aa;font-size:14px;line-height:1.35}
+  .seath table{border-collapse:collapse;margin-top:14px;font-size:15px;width:100%}.seath td{padding:6px 4px;border-bottom:1px solid #2b3038}.seath td i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:7px}.seath .ok{color:#8fd19e}.seath .pr{color:#aeb3bd}
+  .chip i{width:26px;height:26px;border-radius:7px;display:block;border:1px solid #0006}
+</style>
+<body>
+<section class="shot" id="office-seats"></section>
+<section class="shot" id="office-birds-eye"></section>
+<section class="shot" id="office-entrance"></section>
+<section class="shot" id="office-sales-floor"></section>
+<section class="shot" id="office-bots-at-desks"></section>
+<section class="shot" id="office-manager"></section>
+<section class="shot" id="office-conference"></section>
+<section class="shot" id="office-places"></section>
+<section class="shot" id="office-resize"></section>
+<section class="shot" id="office-budget-look"></section>
+<section class="shot sw" id="office-materials"></section>
+<script type="module">
+import * as THREE from 'three';
+import { planFor, areaOf, PROPOSED_SEATS, FIXED_SEATS, seatName, POD_SEATS, DESK } from './plan.mjs';
+import { buildOffice, hideCeiling, stats } from './office.mjs';
+import * as T from './tex.mjs';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+window.__renderer = renderer;
+
+// ---- example bots. Names are the seven real ones; looks come from the same hash as lib/sprites.ts characterFor, colour from BOT_COLORS. Moods are example data.
+const CH = ['robot', 'cat', 'ghost', 'frog', 'slime', 'owl', 'alien', 'bear'];
+const LOOKS = { robot: 3, cat: 2, ghost: 2, frog: 2, slime: 2, owl: 2, alien: 2, bear: 2 };
+const COLORS = ['#8B7CF6', '#F25F5C', '#F2A65A', '#FFD447', '#C8D35A', '#4CC38A', '#3FC1C9', '#5AB0F2', '#F06A9A', '#B98B6E', '#D9DCE3'];
+function hash(name) { let h = 7; for (const c of name) h = (h * 33 + c.charCodeAt(0)) >>> 0; return h; }
+const mk = (id, mood, i) => { const h = hash(id); const character = CH[h % 8]; return { id, mood, color: COLORS[(i * 3 + 1) % COLORS.length], character, variant: (h >> 3) % LOOKS[character] }; };
+const MOODS = { assistant: 'idle', design: 'working', homelab: 'needsYou', mobile: 'idle', schedules: 'working', systems: 'talking', chief: 'working' };
+const bots = (names) => names.map((n, i) => mk(n, MOODS[n] || ['working', 'idle', 'working', 'talking'][i % 4], i));
+const SEVEN = ['assistant', 'design', 'homelab', 'mobile', 'schedules', 'systems', 'chief'];
+const MORE = ['mail', 'docs', 'data', 'ops', 'review', 'travel', 'qa'];
+
+const size = (w, h) => { renderer.setSize(w, h); renderer.setPixelRatio(1); };
+const cam = (fov, w, h, pos, look) => {
+  const c = new THREE.PerspectiveCamera(fov, w / h, 0.05, 80);
+  c.position.set(pos[0], pos[1], -pos[2]);
+  c.lookAt(look[0], look[1], -look[2]);
+  return c;
+};
+function shoot(scene, camera, w, h) {
+  size(w, h);
+  renderer.shadowMap.autoUpdate = true;
+  renderer.render(scene, camera); // shadow pass + main pass
+  renderer.shadowMap.autoUpdate = false;
+  renderer.info.reset();
+  renderer.render(scene, camera); // main pass only: what the triangle count means
+  const tris = renderer.info.render.triangles;
+  const calls = renderer.info.render.calls;
+  renderer.shadowMap.autoUpdate = true;
+  return { url: renderer.domElement.toDataURL('image/jpeg', 0.92), tris, calls };
+}
+const el = (id) => document.getElementById(id);
+const cap = (title, sub) => `<div class="cap"><b>${title}</b><span>${sub}</span></div>`;
+const fmt = (n) => n.toLocaleString('en-US');
+const log = [];
+
+// ---- N = 7 (the seven real bots)
+// Seats: Chief at Michael, assistant at Pam, design at Dwight (Brennan). The other four are PROPOSED (not assigned) until Brennan picks.
+const SEATS = PROPOSED_SEATS;
+const plan7 = planFor(SEVEN, { seats: SEATS });
+const b7 = bots(SEVEN);
+const o7 = buildOffice(plan7, b7);
+const st7 = stats(o7.root);
+log.push(`[render] N=7 set: ${JSON.stringify(st7)} plan ${plan7.room.w.toFixed(1)}x${plan7.room.d.toFixed(1)}`);
+const W = 1600, Hh = 900;
+const seen = {};
+const full = (id, scene, camera, title, sub, ceilingHidden = false, root = o7.root) => {
+  hideCeiling(root, ceilingHidden);
+  const r = shoot(scene, camera, W, Hh);
+  seen[id] = r;
+  el(id).innerHTML = `<img class="full" src="${r.url}">` + cap(title, `${sub} (This view: ${fmt(r.tris)} triangles in the main pass.)`);
+  log.push(`[render] ${id} tris=${r.tris} calls=${r.calls}`);
+};
+const mid = (p) => (p.room.x0 + p.room.x1) / 2;
+
+// ---- seat map: a plan view drawn from plan.mjs, by bot
+{
+  const p = plan7;
+  const bl = Object.fromEntries(b7.map((b) => [b.id, b]));
+  const sc = 64, ox = 14 - p.room.x0 * sc, oy = 34;
+  const X = (x) => ox + x * sc, Z = (z) => oy + z * sc;
+  const rect = (r, fill, stroke, extra = '') => `<rect x="${X(r.x0)}" y="${Z(r.z0)}" width="${(r.x1 - r.x0) * sc}" height="${(r.z1 - r.z0) * sc}" fill="${fill}" stroke="${stroke}" ${extra}/>`;
+  const fixedBy = Object.fromEntries(Object.entries(FIXED_SEATS).map(([b, id]) => [id, b]));
+  let g = rect(p.room, '#1c1f25', '#4a505b', 'stroke-width="3"') + rect(p.conf, '#232830', '#5b6470') + rect(p.manager, '#232830', '#5b6470') + rect(p.kitchen, '#232830', '#5b6470') + rect(p.annex, '#232830', '#5b6470') + rect(p.warehouse, '#232830', '#5b6470');
+  const lab = (t, x, y, c = '#8b919c', sz = 17) => `<text x="${X(x)}" y="${Z(y)}" fill="${c}" font-size="${sz}" text-anchor="middle">${t}</text>`;
+  g += lab('Conference Room', (p.conf.x0 + p.conf.x1) / 2, p.conf.z0 + 0.5) + lab('Kitchen', (p.kitchen.x0 + p.kitchen.x1) / 2, p.kitchen.z0 + 0.5) + lab('Annex', (p.annex.x0 + p.annex.x1) / 2, p.annex.z0 + 0.5) + lab('Warehouse', (p.warehouse.x0 + p.warehouse.x1) / 2, p.warehouse.z0 + 0.5) + lab('Entrance', 0, -0.35, '#aeb3bd');
+  const r = p.reception;
+  const desk = (cx, cz, w, d, seat, bot, kind) => {
+    const b = bot && bl[bot];
+    const fill = b ? b.color : '#2b3038';
+    const tag = kind === 'fixed' ? 'fixed' : kind === 'proposed' ? 'proposed' : '';
+    return `<rect x="${X(cx - w / 2)}" y="${Z(cz - d / 2)}" width="${w * sc}" height="${d * sc}" rx="4" fill="${fill}" fill-opacity="${b ? 0.9 : 1}" stroke="${b ? '#fff' : '#555c68'}" stroke-width="${b ? 2 : 1}" ${kind === 'proposed' ? 'stroke-dasharray="5 3"' : ''}/>` +
+      `<text x="${X(cx)}" y="${Z(cz) - 1}" fill="${b ? '#101216' : '#9aa0aa'}" font-size="18" font-weight="700" text-anchor="middle">${seat}</text>` +
+      `<text x="${X(cx)}" y="${Z(cz) + 16}" fill="${b ? '#101216' : '#6f7682'}" font-size="14" text-anchor="middle">${bot || 'empty'}</text>`;
+  };
+  g += desk(r.x, r.z, r.w, r.d, 'Pam', p.receptionDesk.bot, 'fixed') + lab('Reception', r.x, r.z - 0.55, '#aeb3bd');
+  g += desk(p.managerDesk.x, p.managerDesk.z, p.managerDesk.w, p.managerDesk.d, 'Michael', p.managerDesk.bot, 'fixed');
+  const used = new Map(p.desks.map((d) => [d.slot, d]));
+  p.pods_.forEach((pod) => [0, 1].forEach((sd) => {
+    const slot = pod.index * 2 + sd;
+    const d = used.get(slot);
+    const z = pod.z + (sd === 0 ? -1 : 1) * (DESK.d + 0.06) / 2;
+    const id = d ? d.seatId : POD_SEATS[slot] ?? 'desk-' + (slot + 1);
+    const kind = d ? (fixedBy[id] === d.bot ? 'fixed' : SEATS[d.bot] === id ? 'proposed' : '') : '';
+    g += desk(pod.x, z, DESK.w, DESK.d, seatName(id), d && d.bot, kind);
+  }));
+  const rows = [['chief', 'Michael', 'Brennan: set'], ['assistant', 'Pam', 'Brennan: set'], ['design', 'Dwight', 'Brennan: set'], ...Object.entries(PROPOSED_SEATS).map(([b, s]) => [b, seatName(s), 'proposed, Brennan picks'])];
+  const tbl = rows.map(([b, s, st], i) => `<tr><td><i style="background:${bl[b].color}"></i>${b}</td><td>${s}</td><td class="${st.startsWith('Brennan') ? 'ok' : 'pr'}">${st}</td></tr>`).join('');
+  el('office-seats').innerHTML = `<div class="seatw"><div class="seath"><h2>Seat map, by bot</h2><div class="sub">Seats are stored per bot. Solid = Brennan set it. Dashed = proposed only. Plan view from the entrance (top edge), example data.</div><table>${tbl}</table><div class="sub" style="margin-top:12px">Any other bot takes the next free desk after Dwight in this order:<br>${POD_SEATS.join(', ')}, then Desk 13, 14, ... in the same style.</div></div><svg width="1070" height="820" viewBox="0 0 1070 820" font-family="Inter, system-ui, sans-serif" style="position:absolute;left:340px;top:40px">${g}</svg></div>`;
+}
+
+
+full('office-birds-eye', o7.scene, cam(46, W, Hh, [mid(plan7) + 0.3, 21, -3.2], [mid(plan7) + 0.3, 0, 6.4]),
+  'The floor from above', 'Example data: 7 bots (Chief at Michael\u2019s corner office, the assistant at Pam\u2019s reception, five at pod desks with their seat names on the plates). Reception by the door, sales floor with desk pairs, glass conference room and glass manager office on the left, kitchen, annex and warehouse on the right. Ceiling hidden for this view.', true);
+full('office-entrance', o7.scene, cam(78, W, Hh, [-0.7, 1.55, 0.45], [-0.2, 1.3, 9]),
+  'From the door', 'Eye height 1.55 m at the entrance. Company sign over reception, drop ceiling with fluorescent troffers, carpet, the glass conference room left, the manager office behind it.');
+full('office-sales-floor', o7.scene, cam(74, W, Hh, [-0.4, 1.5, 3.4], [1.5, 0.95, 7.2]),
+  'On the sales floor', 'Desk pairs face each other. Working bots type, one waves for you (Needs you), one turns to talk. Hanging name signs stay (locked README). Idle bots are away from their desks.');
+full('office-manager', o7.scene, cam(76, W, Hh, [0.2, 1.6, 8.3], [-6.0, 1.1, 10.7]),
+  'The manager\u2019s corner office', 'Chief stays in the glass corner office: desk facing the door, couch, bookshelf, plant, blinds half down. Door open.');
+
+// conference: everyone gathers
+{
+  const names = SEVEN;
+  const o = buildOffice(plan7, b7, { gather: names, speaker: 'design' });
+  const cf = plan7.conf;
+  const cz = (cf.z0 + cf.z1) / 2;
+  full('office-conference', o.scene, cam(72, W, Hh, [cf.x1 - 0.7, 1.55, cf.z0 + 0.6], [cf.x0 + 1.5, 0.95, cz + 0.2]),
+    'Group chat: the conference room', 'Long table, blinds on the window. The room\u2019s bots gather and sit (design is speaking, the rest listen). Seen from the door.', false, o.root);
+}
+
+// bots at their desks: two close views
+{
+  hideCeiling(o7.root, false);
+  const a = shoot(o7.scene, cam(62, 800, 900, [0.35, 1.45, 3.7], [-1.7, 0.85, 5.5]), 800, 900);
+  const b = shoot(o7.scene, cam(62, 800, 900, [-0.1, 1.55, 8.7], [1.7, 0.85, 9.4]), 800, 900);
+  el('office-bots-at-desks').innerHTML = `<div class="pair"><div class="v"><img src="${a.url}"><div class="tag">Needs you<small>sits up, arm waving, red "!"</small></div></div><div class="v"><img src="${b.url}"><div class="tag">Working and talking<small>typing, and swivelled toward you</small></div></div></div>` + cap('Bots at their desks', `Close views from the aisle (main pass: ${fmt(a.tris)} and ${fmt(b.tris)} triangles). Each bot is its saved character and colour.`);
+  log.push(`[render] bots-at-desks tris=${a.tris}/${b.tris}`);
+}
+
+// places: kitchen + warehouse, two views side by side
+{
+  const k = plan7.kitchen, w = plan7.warehouse;
+  hideCeiling(o7.root, false);
+  const a = shoot(o7.scene, cam(80, 800, 900, [k.x0 + 0.3, 1.55, k.z0 + 1.7], [k.x1 - 1.0, 1.0, k.z0 + 2.7]), 800, 900);
+  const b = shoot(o7.scene, cam(80, 800, 900, [w.x0 + 0.4, 1.6, w.z0 + 1.7], [w.x1 - 0.8, 0.9, w.z0 + 2.6]), 800, 900);
+  el('office-places').innerHTML = `<div class="pair"><div class="v"><img src="${a.url}"><div class="tag">Kitchen<small>vinyl floor, counter, coffee, fridge, vending, round table</small></div></div><div class="v"><img src="${b.url}"><div class="tag">Warehouse<small>concrete, pallet racks, roll-up door</small></div></div></div>` + cap('Where idle bots hang out', `Two views from the doorways. An idle bot stands here instead of at its desk (main pass: ${fmt(a.tris)} and ${fmt(b.tris)} triangles).`);
+  log.push(`[render] places tris=${a.tris}/${b.tris}`);
+}
+
+// resize: N = 2, 4, 7, 12
+{
+  const rows = [];
+  const ns = [[2, ['assistant', 'chief']], [4, ['assistant', 'design', 'mobile', 'chief']], [7, SEVEN], [12, [...SEVEN.slice(0, 6), ...MORE.slice(0, 5), 'chief']]];
+  let html = '<div class="quad">';
+  for (const [n, names] of ns) {
+    const p = planFor(names, { seats: SEATS });
+    const bl = bots(names);
+    const o = n === 7 ? o7 : buildOffice(p, bl, { shadows: true });
+    hideCeiling(o.root, true);
+    const cxm = (p.room.x0 + p.room.x1) / 2;
+    const dist = Math.max(p.room.w / 1.6, p.room.d / 1.0) * 1.12;
+    const r = shoot(o.scene, cam(42, 800, 440, [cxm, dist * 1.22 + 3, -p.room.d * 0.04 - 2.4], [cxm, 0, p.room.d * 0.5]), 800, 440);
+    const s = stats(o.root);
+    html += `<div class="v"><img src="${r.url}"><div class="tag">${n} bots<small>${p.pods} pods (${p.cols} x ${p.rows}), room ${p.room.w.toFixed(1)} x ${p.room.d.toFixed(1)} m, table ${p.conf.tableL.toFixed(1)} m, ${fmt(s.tris)} tris</small></div></div>`;
+    log.push(`[render] resize N=${n} ${JSON.stringify(s)} plan pods=${p.pods} ${p.room.w.toFixed(1)}x${p.room.d.toFixed(1)}`);
+  }
+  html += '</div>';
+  el('office-resize').innerHTML = html + cap('The room grows and shrinks with the bots', 'Same building rules at 2, 4, 7 and 12 bots: pods are added row by row, the side rooms stay on their walls, the conference table lengthens, the warehouse deepens. Ceiling hidden. Numbers are the whole set, unmerged.');
+}
+
+// materials sheet
+{
+  const tx = [['Carpet', T.carpet(), 'blue-grey 0.5 m tiles, 2 m repeat, 1024 px'], ['Ceiling tile', T.ceiling(), '0.6 m tiles in a T-grid, 1.2 m repeat, 512 px'], ['Painted wall', T.wall(), 'warm greige roller, 2 m repeat, 512 px'], ['Desk laminate', T.laminate(), 'light warm grain, 512 x 256'], ['Veneer', T.veneer(), 'conference table, manager desk, 1024 x 256'], ['Blinds', T.blinds(), '25 mm slats, 1 m repeat, 256 x 512'], ['Kitchen vinyl', T.vinyl(), '0.3 m tiles, 2 m repeat, 512 px'], ['Concrete', T.concrete(), 'warehouse floor, 2 m repeat, 512 px'], ['Cardboard', T.cardboard(), 'boxes, 256 px'], ['Sky', T.sky(), 'outside the windows, emissive, 512 x 256']];
+  const chips = [['carpet base', '#5a6674'], ['wall', '#d2c6a8'], ['ceiling tile', '#e6e4dd'], ['desk laminate', '#bfae8c'], ['veneer', '#6a4630'], ['chair', '#2f4a54'], ['aluminium frame', '#c5c9ce'], ['rubber base', '#2b2c2e'], ['couch', '#5b6470'], ['kitchen vinyl', '#d9d4c6'], ['concrete', '#8a8b88'], ['rack uprights', '#2a5d9c'], ['vending body', '#2e5f9a'], ['company sign', '#183a63'], ['EXIT sign', '#1d6b3a']];
+  const g = tx.map(([n, t, d]) => `<div><img src="${t.image.toDataURL()}">${n}<br>${d}</div>`).join('');
+  el('office-materials').innerHTML = `<h2>Materials: drawn from code</h2><div class="sub">Every texture is painted procedurally (src/tex.mjs). Nothing is a photo, a screenshot or a frame from the show. Same code bakes the PNGs Mobile ships.</div><div class="swg">${g}</div><div class="chips">${chips.map(([n, c]) => `<div class="chip"><i style="background:${c}"></i>${n} ${c}</div>`).join('')}</div>`;
+}
+// A/B: the comp look (PBR + shadow map) against the shipping budget look (Lambert, no shadow map, contact decals)
+{
+  const ob = buildOffice(plan7, b7, { budget: true });
+  const camA = cam(78, 800, 450, [-0.7, 1.55, 0.45], [-0.2, 1.3, 9]);
+  const camB = cam(70, 800, 450, [-0.4, 1.5, 3.4], [1.5, 0.95, 7.2]);
+  hideCeiling(o7.root, false);
+  hideCeiling(ob.root, false);
+  const a1 = shoot(o7.scene, camA, 800, 450), b1 = shoot(ob.scene, camA, 800, 450);
+  const a2 = shoot(o7.scene, camB, 800, 450), b2 = shoot(ob.scene, camB, 800, 450);
+  // shipping look has no shadow pass at all: count that as the second render's cost
+  el('office-budget-look').innerHTML = `<div class="quad"><div class="v"><img src="${a1.url}"><div class="tag">Comp look<small>PBR + environment + shadow map (stand-in, too heavy to ship)</small></div></div><div class="v"><img src="${b1.url}"><div class="tag">Budget look<small>Lambert, no shadow map, baked-style decals (what ships)</small></div></div><div class="v"><img src="${a2.url}"></div><div class="v"><img src="${b2.url}"></div></div>` + cap('Comp look against the budget look', `Same scene, same cameras. The right column is the cheap path Mobile builds: no real-time shadows, no environment map. Main-pass triangles are the same (${fmt(a1.tris)} and ${fmt(a2.tris)}).`);
+  log.push(`[render] budget-look tris=${a1.tris}/${b1.tris}`);
+}
+
+for (const l of log) console.log(l);
+// budget table: whole-set triangles at several bot counts, bots counted separately
+{
+  const { triCount } = await import('./bot.mjs');
+  for (const n of [1, 2, 4, 7, 12, 16, 20]) {
+    const names = n <= 7 ? SEVEN.slice(0, n - 1).concat('chief') : [...SEVEN.slice(0, 6), ...Array.from({ length: n - 7 }, (_, i) => `bot${i + 1}`), 'chief'];
+    const p = planFor(names, { seats: SEATS });
+    const o = buildOffice(p, bots(names), { shadows: false });
+    const s = stats(o.root);
+    const botTris = o.ctx.bots.reduce((a, b) => a + triCount(b.bot), 0);
+    console.log(`[render] BUDGET N=${n} total=${s.tris} bots=${botTris} static=${s.tris - botTris} panels=${o.ctx.panels} planPanels=${p.panels} meshes=${s.meshes} materials=${s.materials} room=${p.room.w.toFixed(1)}x${p.room.d.toFixed(1)} pods=${p.pods}`);
+  }
+}
+document.body.dataset.ready = '1';
+</script>

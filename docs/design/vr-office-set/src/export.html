@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"../../../../node_modules/three/build/three.module.js","three/addons/":"../../../../node_modules/three/examples/jsm/"}}</script>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { buildBot, makeClips, applyPose, CHARACTERS, LOOKS, triCount } from './bot.mjs';
+
+const toB64 = (buf) => { let s = ''; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+window.exportAll = async () => {
+  const out = [];
+  for (const c of CHARACTERS) {
+    for (let v = 0; v < LOOKS[c].length; v++) {
+      const bot = buildBot({ character: c, variant: v, color: '#8B7CF6', name: `${c}-${v}` });
+      const clips = makeClips(bot);
+      applyPose(bot, 'idle', 0);
+      bot.userData = {}; // keep the glTF extras small
+      bot.getObjectByName('alert').visible = true;
+      bot.getObjectByName('alert').scale.setScalar(0.0001);
+      bot.name = 'Bot';
+      const glb = await new GLTFExporter().parseAsync(bot, { binary: true, animations: clips, onlyVisible: false, maxTextureSize: 64 });
+      out.push({ file: `${c}-${LOOKS[c][v].toLowerCase()}.glb`, character: c, look: LOOKS[c][v], variant: v, tris: triCount(bot), b64: toB64(glb) });
+    }
+  }
+  return out;
+};
+document.body.dataset.ready = '1';
+</script>

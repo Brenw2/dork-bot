@@ -1,0 +1,110 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Dork Bot VR office: bot models</title>
+<script type="importmap">{"imports":{"three":"../../../../node_modules/three/build/three.module.js","three/addons/":"../../../../node_modules/three/examples/jsm/"}}</script>
+<style>
+  body{margin:0;background:#1b1d22;color:#e8eaed;font:15px/1.3 Inter,system-ui,sans-serif}
+  .shot{width:1600px;height:900px;box-sizing:border-box;padding:28px 36px;position:relative;overflow:hidden;background:#1b1d22}
+  h2{margin:0 0 4px;font-size:26px;font-weight:600}
+  .sub{color:#9aa0aa;margin-bottom:18px}
+  .grid{display:grid;gap:14px}
+  .cell{background:#262a31;border-radius:14px;padding:8px 8px 10px;text-align:center}
+  .cell img{width:100%;display:block;border-radius:8px}
+  .cell b{display:block;margin-top:6px;font-size:16px}
+  .cell span{color:#9aa0aa;font-size:13px}
+  .foot{position:absolute;left:36px;bottom:18px;color:#7d838e;font-size:13px}
+</style>
+<body>
+<section class="shot" id="bots-characters"><h2>The eight characters</h2><div class="sub">One rig, eight heads. Base look and the alternate look of each, in the bot's own colour. Example colours; the real colour is the bot's saved one.</div><div class="grid" id="g1" style="grid-template-columns:repeat(8,1fr)"></div><div class="foot" id="f1"></div></section>
+<section class="shot" id="bots-poses"><h2>Poses at the desk</h2><div class="sub">Idle (standing), working, talking, needs you. Same bot, same rig; the glTF carries all four as looping clips.</div><div class="grid" id="g2" style="grid-template-columns:repeat(4,1fr)"></div><div class="foot" id="f2"></div></section>
+<section class="shot" id="bots-spec"><h2>Rig, proportions, colour slots</h2><div class="sub">Metres. Front view, side view, seated side view.</div><div class="grid" id="g3" style="grid-template-columns:repeat(3,1fr)"></div><div class="foot" id="f3"></div></section>
+<script type="module">
+import * as THREE from 'three';
+import { buildBot, applyPose, CHARACTERS, LOOKS, DIM, triCount } from './bot.mjs';
+import { studio, snap } from './stage.mjs';
+
+const COLORS = ['#8B7CF6', '#F25F5C', '#4CC38A', '#3FC1C9', '#F06A9A', '#5AB0F2', '#F2A65A', '#B98B6E'];
+const { renderer, scene, camera } = studio(300, 360);
+
+// 1. characters
+{
+  const g = document.getElementById('g1');
+  let tris = [];
+  CHARACTERS.forEach((c, i) => {
+    for (const v of [0, LOOKS[c].length - 1]) {
+      const bot = buildBot({ character: c, variant: v, color: COLORS[(i + v * 3) % COLORS.length] });
+      applyPose(bot, 'idle', 0.3);
+      tris.push(triCount(bot));
+      bot.rotation.y = -0.5;
+      scene.add(bot);
+      camera.position.set(0, 0.62, 3.0);
+      camera.lookAt(0, 0.6, 0);
+      g.append(Object.assign(document.createElement('div'), { className: 'cell', innerHTML: `<img src="${snap(renderer, scene, camera)}"><b>${c[0].toUpperCase() + c.slice(1)}</b><span>${LOOKS[c][v]}</span>` }));
+      scene.remove(bot);
+    }
+  });
+  // reorder: base looks row 1, alternates row 2
+  const cells = [...g.children];
+  g.innerHTML = '';
+  cells.filter((_, i) => i % 2 === 0).forEach((c) => g.append(c));
+  cells.filter((_, i) => i % 2 === 1).forEach((c) => g.append(c));
+  document.getElementById('f1').textContent = `Triangles per bot: ${Math.min(...tris)} to ${Math.max(...tris)} (every character, every look).`;
+}
+// 2. poses (with a chair and desk edge)
+{
+  const g = document.getElementById('g2');
+  const s2 = studio(380, 520);
+  const chair = new THREE.Group();
+  const dark = new THREE.MeshStandardMaterial({ color: '#2c3138', roughness: 0.7 });
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.5), dark);
+  seat.position.set(0, DIM.seat - 0.03, -0.05);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.06), dark);
+  back.position.set(0, DIM.seat + 0.25, -0.3);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, DIM.seat - 0.06, 8), dark);
+  post.position.set(0, (DIM.seat - 0.06) / 2, -0.05);
+  chair.add(seat, back, post);
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.04, 0.5), new THREE.MeshStandardMaterial({ color: '#b8ab92', roughness: 0.6 }));
+  desk.position.set(0, 0.72, 0.62);
+  const names = [['idle', 'Idle', 'standing, relaxed; the bot walking to the Kitchen or Warehouse'], ['working', 'Working', 'typing, eyes on the monitor (thinking, sleeping use it with a different head tilt)'], ['talking', 'Talking', 'swivels to you, mouth moves, one hand gestures'], ['needsYou', 'Needs you', 'sits up, arm waving, red "!" over the head (error uses it)']];
+  names.forEach(([p, label, note], i) => {
+    const bot = buildBot({ character: 'owl', variant: 0, color: '#4CC38A' });
+    applyPose(bot, p, p === 'needsYou' ? 0.35 : p === 'talking' ? 0.2 : 0.3);
+    bot.rotation.y = -0.55;
+    const showChair = p !== 'idle';
+    if (showChair) { s2.scene.add(chair, desk); }
+    s2.scene.add(bot);
+    s2.camera.position.set(2.0, 1.75, 2.5);
+    s2.camera.lookAt(0, 0.55, 0.15);
+    s2.camera.fov = 34;
+    s2.camera.updateProjectionMatrix();
+    g.append(Object.assign(document.createElement('div'), { className: 'cell', innerHTML: `<img src="${snap(s2.renderer, s2.scene, s2.camera)}"><b>${label}</b><span>${note}</span>` }));
+    s2.scene.remove(bot, chair, desk);
+  });
+  document.getElementById('f2').textContent = 'Owl in the bot colour #4CC38A (example). The chair seat is 0.46 m; the bot sits down by the rig (hips 0.03 above the seat).';
+}
+// 3. rig spec: front / side / seated, measuring lines drawn in DOM
+{
+  const g = document.getElementById('g3');
+  const s3 = studio(480, 560);
+  const views = [['Front', 0, 'standing, 1.2 m'], ['Side', Math.PI / 2, 'head 0.42 wide, torso 0.34 deep'], ['Seated', Math.PI / 2, 'hips 0.49 over the floor']];
+  views.forEach(([label, rot, note], i) => {
+    const bot = buildBot({ character: 'robot', variant: 0, color: '#5AB0F2' });
+    applyPose(bot, i === 2 ? 'working' : 'idle', 0.3);
+    bot.rotation.y = rot;
+    s3.scene.add(bot);
+    s3.camera.position.set(0, 0.62, 3.1);
+    s3.camera.lookAt(0, 0.62, 0);
+    s3.camera.fov = 30;
+    s3.camera.updateProjectionMatrix();
+    let extra = '';
+    // height ruler: project y = 0 and y = 1.2 to pixels
+    const proj = (y) => { const v = new THREE.Vector3(0.0, y, 0).project(s3.camera); return (1 - (v.y * 0.5 + 0.5)) * 100; };
+    const marks = i === 2 ? [[0, 'floor'], [DIM.seat, 'seat 0.46'], [0.74, 'desk 0.74'], [1.15, 'head top']] : [[0, 'floor'], [DIM.hipY, 'hip 0.50'], [0.8, 'shoulder 0.80'], [1.2, 'top 1.2']];
+    extra = marks.map(([y, t]) => `<div style="position:absolute;left:0;right:0;top:${proj(y)}%;border-top:1px dashed #6e7684;color:#9aa0aa;font-size:12px;text-align:left;padding-left:4px">${t}</div>`).join('');
+    g.append(Object.assign(document.createElement('div'), { className: 'cell', innerHTML: `<div style="position:relative"><img src="${snap(s3.renderer, s3.scene, s3.camera)}">${extra}</div><b>${label}</b><span>${note}</span>` }));
+    s3.scene.remove(bot);
+  });
+  document.getElementById('f3').textContent = 'Colour slots (glTF material names): BODY = bot colour, BODY_LIGHT = +28% light, BODY_DARK = -25% dark. Fixed: EYE_WHITE, EYE, CHEEK, BEAK, GRAY, CREAM, ALERT.';
+}
+document.body.dataset.ready = '1';
+</script>
