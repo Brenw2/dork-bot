@@ -7,13 +7,14 @@
 import * as THREE from 'three';
 import { HermesClient, chatSessionId, type FetchLike } from '@/lib/hermes';
 import { HermesManager } from '@/lib/manager';
-import { BOT_COLORS, CANVAS, FRAME_MS, characterFor, frameSpec, looksOf, renderFrame, type Look, type Mood } from '@/lib/sprites';
+import { BOT_COLORS, characterFor, looksOf, type Look } from '@/lib/sprites';
 import { WorkList, type WorkItem } from '@/lib/work';
 import { BUBBLE_MS, bubbleText, monitorState, parseHash } from './session';
 import { DESKS, PADS, START, routeByName, seated, targetAt, unseated, world, yawToward, type Pad } from './layout';
 import { PANEL, PANEL_BUTTONS, PANEL_METRES, PANEL_STORE, TAB, TAB_METRES, createAmbient, panelHit, parsePanelOpen, stepVolume, type PanelButton } from './ambient';
 import { KeyedChain, SpeechQueue, failureLine, isRateLimit, sendWithRepair, usableSession, type PlayCtl } from './talk';
 import { buildOffice, canvasTex, drawSign, plane, type CanvasTex, type DeskParts } from './office';
+import { applyPose, buildBot3D, poseFor, type Bot3D } from './bot';
 
 const STORE = 'dorkbot.vr';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -57,8 +58,8 @@ interface Bot {
   name: string;
   look: Look;
   desk: DeskParts;
-  sprite: THREE.Mesh;
-  spriteTex: CanvasTex;
+  /** The bot's 3D character, seated at its desk (bot.ts): one baked skinned mesh, rebuilt when its saved look changes. */
+  body: Bot3D;
   bubble: THREE.Mesh;
   bubbleTex: CanvasTex;
   client: HermesClient | null;
@@ -76,7 +77,6 @@ interface Bot {
   heard: string;
   bubbleText: string;
   bubbleUntil: number;
-  drawn: string;
   signKey: string;
 }
 const bots = new Map<string, Bot>();
@@ -351,37 +351,49 @@ function drawBubble(b: Bot) {
   b.bubbleTex.tex.needsUpdate = true;
 }
 
-function drawSprite(b: Bot, now: number, index: number) {
-  const mood: Mood = stateOf(b).mood;
-  const t = reduceMotion ? 0 : Math.floor(now / FRAME_MS);
-  const key = `${t}:${mood}`;
-  if (key === b.drawn) return;
-  b.drawn = key;
-  const { ctx } = b.spriteTex;
-  ctx.clearRect(0, 0, CANVAS, CANVAS);
-  for (const [color, px] of renderFrame(b.look.character, b.look.color, frameSpec(mood, t, index + 1), b.look.variant)) {
-    ctx.fillStyle = color;
-    for (const [x, y] of px) ctx.fillRect(x, y, 1, 1);
+/** Put a (new) 3D character at the bot's seat. Called at load and again when the bot's saved look changes. */
+function seatBody(b: { look: Look; desk: DeskParts; body?: Bot3D }): Bot3D {
+  b.body?.root.removeFromParent();
+  b.body?.dispose();
+  const body = buildBot3D(b.look);
+  const s = b.desk.seat;
+  body.root.position.set(s.x, 0, s.z);
+  body.root.rotation.y = s.yaw;
+  applyPose(body, 'resting', 0);
+  scene.add(body.root);
+  return body;
+}
+
+const tmpBot = new THREE.Vector3();
+/** One frame of every bot's pose (SPEC section 3 clips). Reduce Motion holds frame 0 of the state's clip and never swivels. */
+function poseBots(now: number, dt: number) {
+  const blend = reduceMotion ? 1 : 1 - Math.exp(-12 * dt);
+  camera.getWorldPosition(camPos);
+  for (const b of bots.values()) {
+    const mood = stateOf(b).mood;
+    const name = poseFor(mood);
+    const t = reduceMotion ? 0 : now / 1000 + b.body.root.position.x * 0.37; // out of step with each other
+    let toward: number | undefined;
+    if (name === 'talking' && !reduceMotion) {
+      // the viewer's bearing in the bot's own frame: + is the bot's left (rotation about +y turns +z toward +x)
+      tmpBot.copy(camPos);
+      b.body.root.worldToLocal(tmpBot);
+      toward = Math.atan2(tmpBot.x, tmpBot.z);
+    }
+    applyPose(b.body, name, t, { blend, toward });
   }
-  b.spriteTex.tex.needsUpdate = true;
 }
 
 function addBot(id: string, desk: DeskParts) {
-  const spriteTex = canvasTex(CANVAS, CANVAS);
-  spriteTex.tex.magFilter = THREE.NearestFilter;
-  spriteTex.tex.minFilter = THREE.NearestFilter;
-  spriteTex.tex.generateMipmaps = false;
-  const sprite = plane(1, 1, spriteTex.tex, true);
-  sprite.position.copy(desk.sprite);
-  scene.add(sprite);
   const bubbleTex = canvasTex(640, 256);
   const bubble = plane(0.9, 0.36, bubbleTex.tex, true);
-  bubble.position.set(desk.sprite.x, 1.85, desk.sprite.z + 0.05);
+  bubble.position.set(desk.seat.x, 1.85, desk.seat.z);
   bubble.visible = false;
   scene.add(bubble);
   let markReady = () => {};
   const ready = new Promise<void>((ok) => (markReady = ok));
-  const b: Bot = { id, name: id, look: lookFor(id), desk, sprite, spriteTex, bubble, bubbleTex, client: null, session: { id: chatSessionId(id), base: chatSessionId(id) }, ready, markReady, sends: 0, work: null, thinking: false, talking: false, error: null, heard: '', bubbleText: '', bubbleUntil: 0, drawn: '', signKey: '' };
+  const look = lookFor(id);
+  const b: Bot = { id, name: id, look, desk, body: seatBody({ look, desk }), bubble, bubbleTex, client: null, session: { id: chatSessionId(id), base: chatSessionId(id) }, ready, markReady, sends: 0, work: null, thinking: false, talking: false, error: null, heard: '', bubbleText: '', bubbleUntil: 0, signKey: '' };
   bots.set(id, b);
   return b;
 }
@@ -396,7 +408,7 @@ function facingBot(): string | null {
   camera.getWorldDirection(camDir);
   let best: { id: string; ang: number } | null = null;
   for (const b of bots.values()) {
-    const to = b.sprite.position.clone().sub(camPos);
+    const to = tmpBot.copy(b.body.root.position).setY(0.9).sub(camPos);
     if (to.length() > 3) continue;
     const ang = (to.angleTo(camDir) * 180) / Math.PI;
     if (ang <= 20 && (!best || ang < best.ang)) best = { id: b.id, ang };
@@ -410,7 +422,11 @@ function currentTarget(): string | null {
 }
 
 let aimedSince = 0;
+let lastFrame = 0;
 function tick(now: number) {
+  const dt = lastFrame ? Math.min((now - lastFrame) / 1000, 0.1) : 0.016;
+  lastFrame = now;
+  poseBots(now, dt);
   // the bot you look at for 250 ms becomes the target candidate (Design section 4)
   const f = facingBot();
   if (f !== aimed) {
@@ -420,9 +436,7 @@ function tick(now: number) {
     }
   } else aimedSince = now;
   const nowTarget = currentTarget();
-  let i = 0;
   for (const b of bots.values()) {
-    drawSprite(b, now, i++);
     const k = keyOf(b);
     if (monitorKeys.get(b.id) !== k) {
       monitorKeys.set(b.id, k);
@@ -437,7 +451,7 @@ function tick(now: number) {
     b.bubble.visible = !!b.bubbleText && now < b.bubbleUntil;
     if (b.bubble.visible && !was) drawBubble(b);
     camera.getWorldPosition(camPos);
-    for (const o of [b.sprite, b.bubble]) o.lookAt(camPos.x, o.position.y, camPos.z); // turns to you
+    b.bubble.lookAt(camPos.x, b.bubble.position.y, camPos.z); // the speech bubble turns to you; the bot itself is a real 3D body and does not
   }
   if (toast.visible && now > toastUntil) toast.visible = false;
   camera.getWorldPosition(camPos);
@@ -798,7 +812,11 @@ async function connectBotOnce(b: Bot, m: HermesManager) {
     b.session.id = await usableSession(client, b.session.base);
     b.client = client;
     const meta = await m.getMeta(b.id).catch(() => ({}) as { look?: Look; name?: string });
-    b.look = lookFor(b.id, meta.look);
+    const look = lookFor(b.id, meta.look);
+    if (JSON.stringify(look) !== JSON.stringify(b.look)) {
+      b.look = look;
+      b.body = seatBody(b); // the saved character, look or colour is not the default one: rebuild the 3D body
+    }
     if (meta.name) b.name = meta.name;
     const list = new WorkList(b.id, { sessions: () => client.sessionRows(), messages: (id) => client.rawMessages(id), now: () => Date.now() });
     const poll = async () => {
@@ -842,9 +860,22 @@ void boot();
 
 (window as unknown as { __vr: unknown }).__vr = {
   bots,
+  /** Check scripts only (scripts/vr-bots-check.mjs): seat a bot at every desk with no sign-in, so the 3D bodies can be measured. */
+  demo: () => {
+    for (const d of DESKS) if (!bots.has(d.bot) && office.desks.has(d.bot)) addBot(d.bot, office.desks.get(d.bot)!);
+    return [...bots.keys()];
+  },
   ambient,
+  /** Check scripts only: milliseconds the per-frame pose work (all bots) takes, averaged over n calls. */
+  poseCostMs: (n = 300) => {
+    const t0 = performance.now();
+    for (let i = 0; i < n; i++) poseBots(t0 + i * 16, 0.016);
+    return (performance.now() - t0) / n;
+  },
   desks: DESKS,
   pads: PADS,
+  office: { stats: office.stats },
+  renderInfo: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures }),
   rig,
   camera,
   teleportTo: (id: string) => teleportTo(PADS.find((p) => p.id === id)!),

@@ -1,6 +1,11 @@
-// The VR office's floor plan and the pure rules around it (docs/design/vr-workspace/README.md, LOCKED).
+// The VR office's floor plan and the pure rules around it. Since #99 step 1 the numbers come from Design's resizable
+// plan (docs/design/vr-office-set/SPEC.md section 2, ported to plan.ts); the page still builds the seven bots of the
+// app today, with the seats Brennan set (Chief at Michael, assistant at Pam, Design at Dwight) and Chief's ruling for
+// the rest (mobile Jim, schedules Phyllis, systems Oscar, homelab Angela). Step 3 builds the plan from the live bot
+// list and adds the seat picker.
 // Design's plan uses x to the right and z away from the entrance; Three.js looks down -z, so `world()` flips z.
 // Everything here is plain data and functions (unit-tested in test/vrOffice.test.ts); main.ts draws it.
+import { DESK, planFor } from './plan';
 
 export interface Rect {
   x0: number;
@@ -14,29 +19,41 @@ export interface DeskSlot {
   /** Desk centre, design coordinates. */
   x: number;
   z: number;
-  row: 'front' | 'back' | 'manager';
+  row: 'pod' | 'manager' | 'reception';
+  /** Desk size when it is not the standard pod desk (the manager's desk and the reception counter). */
+  w?: number;
+  d?: number;
+  /** The named seat of the set ('michael', 'pam', 'dwight', 'jim'...): where the bot sits, stored per bot. */
+  seatId: string;
+  /** Where the bot's hip point is (design plane) and which way it faces (+1 away from the entrance, -1 toward it). */
+  seat: { x: number; z: number; face: 1 | -1 };
 }
 
-/** One desk for each real bot, and only real bots (Design section 1). Positions are fixed. */
+/** The bots of the app today, in desk order. The room is built for these seven until step 3 (live bot list). */
+export const DEFAULT_BOTS = ['chief', 'assistant', 'design', 'mobile', 'schedules', 'systems', 'homelab'];
+/** Chief's ruling for the four bots without a fixed seat (#99 comment, 2026-12-08). Brennan changes them with the seat picker (step 3). */
+export const DEFAULT_SEATS: Record<string, string> = { mobile: 'jim', schedules: 'phyllis', systems: 'oscar', homelab: 'angela' };
+
+export const PLAN = planFor(DEFAULT_BOTS, { seats: DEFAULT_SEATS });
+
+export const DESK_SIZE = { w: DESK.w, d: DESK.d, h: DESK.h };
+export const FLOOR: Rect = { x0: PLAN.room.x0, x1: PLAN.room.x1, z0: 0, z1: PLAN.room.d };
+export const CEILING_H = PLAN.room.h;
+
+/** One desk for each real bot, and only real bots: the pod desks, Chief's corner office and Pam's reception desk. */
 export const DESKS: DeskSlot[] = [
-  { bot: 'schedules', x: -2.6, z: 5.2, row: 'front' },
-  { bot: 'homelab', x: -0.4, z: 5.2, row: 'front' },
-  { bot: 'systems', x: 1.8, z: 5.2, row: 'front' },
-  { bot: 'design', x: -1.5, z: 8.4, row: 'back' },
-  { bot: 'mobile', x: 0.7, z: 8.4, row: 'back' },
-  { bot: 'assistant', x: 2.9, z: 8.4, row: 'back' },
-  { bot: 'chief', x: -6.2, z: 10.6, row: 'manager' },
+  ...PLAN.desks.map((d: any): DeskSlot => ({ bot: d.bot, x: d.x, z: d.z, row: 'pod', seatId: d.seatId, seat: { x: d.sitX, z: d.sitZ, face: d.face } })),
+  { bot: PLAN.managerDesk.bot, x: PLAN.managerDesk.x, z: PLAN.managerDesk.z, row: 'manager', w: PLAN.managerDesk.w, d: PLAN.managerDesk.d, seatId: 'michael', seat: { x: PLAN.managerDesk.seatX, z: PLAN.managerDesk.seatZ, face: -1 } },
+  { bot: PLAN.receptionDesk.bot, x: PLAN.reception.x, z: PLAN.reception.z + 0.4, row: 'reception', w: PLAN.reception.w, d: 0.7, seatId: 'pam', seat: { x: PLAN.receptionDesk.seatX, z: PLAN.receptionDesk.seatZ, face: -1 } },
 ];
 
-export const DESK_SIZE = { w: 1.8, d: 0.8, h: 0.74 };
-export const FLOOR: Rect = { x0: -8, x1: 8, z0: 0, z1: 12 };
-export const CEILING_H = 3;
-export const ROOMS: Record<'manager' | 'conference' | 'break' | 'warehouse' | 'reception', Rect & { sign: string }> = {
-  manager: { x0: -8, x1: -4.4, z0: 8.2, z1: 12, sign: 'Manager' },
-  conference: { x0: -8, x1: -3.8, z0: 1.4, z1: 5.6, sign: 'Conference' },
-  break: { x0: 4.6, x1: 8, z0: 1, z1: 5.4, sign: 'Break room' },
-  warehouse: { x0: 4.6, x1: 8, z0: 6.8, z1: 12, sign: 'Warehouse' },
-  reception: { x0: 0.5, x1: 2.7, z0: 2.55, z1: 2.85, sign: 'Reception' },
+export const ROOMS: Record<'manager' | 'conference' | 'break' | 'warehouse' | 'reception' | 'annex', Rect & { sign: string }> = {
+  manager: { ...PLAN.manager, sign: 'Regional Manager' },
+  conference: { x0: PLAN.conf.x0, x1: PLAN.conf.x1, z0: PLAN.conf.z0, z1: PLAN.conf.z1, sign: 'Conference Room' },
+  break: { ...PLAN.kitchen, sign: 'Kitchen' },
+  annex: { ...PLAN.annex, sign: 'Annex' },
+  warehouse: { ...PLAN.warehouse, sign: 'Warehouse' },
+  reception: { x0: PLAN.reception.x - PLAN.reception.w / 2, x1: PLAN.reception.x + PLAN.reception.w / 2, z0: PLAN.reception.z - 0.4, z1: PLAN.reception.z + 0.4, sign: 'Reception' },
 };
 
 export interface Pad {
@@ -50,17 +67,19 @@ export interface Pad {
   label: string;
 }
 
-/** Pad: a floor ring 1.4 m in front of the desk's front edge, centred on the desk (Design section 3). */
-export function deskPad(d: DeskSlot): Pad {
-  return { id: `desk:${d.bot}`, x: d.x, z: d.z - DESK_SIZE.d / 2 - 1.4, face: { x: 0, z: 1 }, bot: d.bot, label: `${d.bot}'s desk` };
-}
-
+const conf = PLAN.conf;
+const kit = PLAN.kitchen;
+const wh = PLAN.warehouse;
 export const PADS: Pad[] = [
   { id: 'entrance', x: 0, z: 0.9, face: { x: 0, z: 1 }, label: 'the entrance' },
-  ...DESKS.map(deskPad),
-  { id: 'conference', x: -5.9, z: 2.3, face: { x: 0, z: 1 }, label: 'the conference room' },
-  { id: 'break', x: 6.3, z: 3.2, face: { x: -1, z: 0 }, label: 'the break room' },
-  { id: 'warehouse', x: 6.3, z: 9.4, face: { x: -1, z: 0 }, label: 'the warehouse' },
+  ...PLAN.desks.map((d: any): Pad => ({ id: `desk:${d.bot}`, x: d.pad.x, z: d.pad.z, face: d.pad.face, bot: d.bot, label: `${d.bot}'s desk` })),
+  { id: `desk:${PLAN.managerDesk.bot}`, x: PLAN.managerDesk.pad.x, z: PLAN.managerDesk.pad.z, face: PLAN.managerDesk.pad.face, bot: PLAN.managerDesk.bot, label: `${PLAN.managerDesk.bot}'s desk` },
+  { id: `desk:${PLAN.receptionDesk.bot}`, x: PLAN.receptionDesk.pad.x, z: PLAN.receptionDesk.pad.z, face: PLAN.receptionDesk.pad.face, bot: PLAN.receptionDesk.bot, label: `${PLAN.receptionDesk.bot}'s desk` },
+  // just inside the conference room's door gap, looking into the room
+  { id: 'conference', x: conf.x1 - 0.9, z: conf.z0 + 0.8, face: { x: -1, z: 0 }, label: 'the conference room' },
+  // the kitchen ('break' since the first lock): by the counter, looking at it
+  { id: 'break', x: kit.x1 - 1.3, z: kit.z0 + 3.3, face: { x: 1, z: 0 }, label: 'the kitchen' },
+  { id: 'warehouse', x: wh.x0 + 1.4, z: wh.z0 + 2.2, face: { x: 1, z: 0 }, label: 'the warehouse' },
 ];
 
 /** Where you start: the entrance (z = 0, x = 0), looking into the office. */
@@ -110,7 +129,7 @@ export function targetAt(at: Where, bots: string[], facing: string | null = null
   let best: { bot: string; d: number } | null = null;
   for (const d of DESKS) {
     if (!bots.includes(d.bot)) continue;
-    const dd = dist(at, { x: d.x, z: d.z + 0.6 });
+    const dd = dist(at, d.seat);
     if (dd <= 2.5 && (!best || dd < best.d)) best = { bot: d.bot, d: dd };
   }
   return best?.bot ?? null;
@@ -136,7 +155,9 @@ export function overlaps(a: Rect, b: Rect): boolean {
 }
 
 export function deskRect(d: DeskSlot): Rect {
-  return { x0: d.x - DESK_SIZE.w / 2, x1: d.x + DESK_SIZE.w / 2, z0: d.z - DESK_SIZE.d / 2, z1: d.z + DESK_SIZE.d / 2 };
+  const w = d.w ?? DESK_SIZE.w;
+  const dd = d.d ?? DESK_SIZE.d;
+  return { x0: d.x - w / 2, x1: d.x + w / 2, z0: d.z - dd / 2, z1: d.z + dd / 2 };
 }
 
 /** Angular size in degrees of something `size` metres tall at `distance` metres (Design section 9). */

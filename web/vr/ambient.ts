@@ -2,7 +2,7 @@
 // files, no licensing, works offline. Quiet by default (20 %), ducks under voice, muffled inside the glass rooms.
 // The top half is plain data and rules (unit-tested in test/vrAmbient.test.ts, no browser needed);
 // `createAmbient` at the bottom builds the audio graph and only touches AudioContext when started.
-import { DESKS, ROOMS, world, type Rect } from './layout';
+import { DESKS, PLAN, ROOMS, world, type Rect } from './layout';
 
 // ---- rules (pure)
 export const DEFAULT_VOLUME = 0.2;
@@ -49,14 +49,14 @@ export interface Spot {
   y: number;
   z: number; // design plane x/z, height y
 }
-/** Where each sound comes from (design plane). Desks from the floor plan; the rest from Design's set (office.ts). */
+/** Where each sound comes from (design plane). Desks and rooms from the floor plan (layout.ts, Design's set). */
 export const SPOTS = {
   desks: DESKS.map((d): Spot => ({ x: d.x, y: 0.9, z: d.z })),
-  reception: { x: 1.6, y: 1.1, z: 2.7 } as Spot, // the reception phone
-  coffee: { x: 6.0, y: 1.1, z: 1.4 } as Spot, // break room counter, next to the coffee maker
-  fridge: { x: 7.6, y: 0.9, z: 1.5 } as Spot,
-  printer: { x: 4.8, y: 1.0, z: 7.6 } as Spot, // at the warehouse doorway (the plan has no printer; a sound only)
-  murmur: { x: 0, y: 1.5, z: 7 } as Spot, // the middle of the open plan
+  reception: { x: PLAN.reception.x - 0.85, y: 1.1, z: PLAN.reception.z - 0.18 } as Spot, // the phone on the reception counter
+  coffee: { x: PLAN.kitchen.x1 - 0.42, y: 1.1, z: PLAN.kitchen.z0 + 2.7 } as Spot, // kitchen counter, the coffee maker
+  fridge: { x: PLAN.kitchen.x1 - 0.5, y: 0.9, z: PLAN.kitchen.z1 - 0.45 } as Spot,
+  printer: { x: PLAN.annex.x1 - 0.55, y: 1.0, z: PLAN.annex.z0 + 0.7 } as Spot, // the copier in the annex
+  murmur: { x: 0, y: 1.5, z: (PLAN.sales.z0 + PLAN.sales.z1) / 2 } as Spot, // the middle of the open plan
 };
 
 /** How often each random event happens, in seconds [min, max] between events. */
