@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { DESKS, ROOMS } from '../web/vr/layout';
+import { DESKS, PLAN, ROOMS } from '../web/vr/layout';
 import {
   DEFAULT_ON, DEFAULT_VOLUME, DUCK_LEVEL, EVERY, MUFFLED_HZ, OPEN_HZ, PANEL, PANEL_BUTTONS, PANEL_METRES, SPOTS, TAB, TAB_METRES,
   clampVolume, cutoffFor, duckGain, glassRoomAt, masterGain, nextDelay, panelHit, parsePanelOpen, parsePrefs, stepVolume,
@@ -64,10 +64,10 @@ describe('VR ambient: where sounds come from', () => {
     expect(SPOTS.desks).toHaveLength(DESKS.length);
     for (const [i, s] of SPOTS.desks.entries()) expect([s.x, s.z]).toEqual([DESKS[i].x, DESKS[i].z]);
     for (const s of [SPOTS.reception, SPOTS.coffee, SPOTS.fridge, SPOTS.printer, SPOTS.murmur]) {
-      expect(s.x).toBeGreaterThan(-8);
-      expect(s.x).toBeLessThan(8);
+      expect(s.x).toBeGreaterThan(PLAN.room.x0);
+      expect(s.x).toBeLessThan(PLAN.room.x1);
       expect(s.z).toBeGreaterThan(0);
-      expect(s.z).toBeLessThan(12);
+      expect(s.z).toBeLessThan(PLAN.room.d);
     }
   });
   it('puts the break-room sounds in the break room and the murmur in the open plan', () => {

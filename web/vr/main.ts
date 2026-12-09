@@ -845,6 +845,8 @@ void boot();
   ambient,
   desks: DESKS,
   pads: PADS,
+  office: { stats: office.stats },
+  renderInfo: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures }),
   rig,
   camera,
   teleportTo: (id: string) => teleportTo(PADS.find((p) => p.id === id)!),
