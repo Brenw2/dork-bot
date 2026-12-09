@@ -1,9 +1,10 @@
 // The office the page shows: Design's faithful office set (set.ts, built from the plan in layout.ts) plus the teleport
-// pads. #99 step 1: the set (rooms, materials, lighting, props) at the spec's budget. The bots are still the old pixel
-// sprites until step 2 (3D characters), and the room is still built for the seven bots of the app until step 3.
+// pads. #99 step 1: the set (rooms, materials, lighting, props) at the spec's budget. Step 2: the bots are 3D characters
+// (bot.ts) seated at the seats this hands out. The room is still built for the seven bots of the app until step 3.
 import * as THREE from 'three';
 import { DESKS, PADS, PLAN, world, type DeskSlot, type Pad } from './layout';
 import { buildSet } from './set';
+import { seatPlacement } from './bot';
 
 export const PAL = { trim: '#8B7CF6' };
 
@@ -40,8 +41,8 @@ export interface DeskParts {
   lamp: THREE.Mesh;
   sign: THREE.Mesh;
   signTex: CanvasTex;
-  /** Where the bot's sprite stands (world). Step 2 replaces the sprite with a seated 3D character at the same seat. */
-  sprite: THREE.Vector3;
+  /** Where the bot's 3D character sits (world): the rig's root and the way it faces (bot.ts seatPlacement). */
+  seat: { x: number; z: number; yaw: number };
 }
 
 export interface Office {
@@ -74,9 +75,6 @@ export function drawSign(t: CanvasTex, text: string, color: string, target: bool
   t.tex.needsUpdate = true;
 }
 
-/** Seated bot's centre, world: the plane's bottom edge rests on the chair seat. */
-const SPRITE_Y = 0.46 + 0.5;
-
 export interface LiveParts {
   monitorTex?: CanvasTex;
   lamp?: THREE.Mesh;
@@ -102,8 +100,7 @@ export function buildOffice(): Office {
   for (const d of DESKS) {
     const live = set.live[d.bot];
     if (!live?.monitorTex || !live.signTex || !live.lamp || !live.sign) continue;
-    const p = world(d.seat.x, d.seat.z);
-    desks.set(d.bot, { slot: d, monitorTex: live.monitorTex, lamp: live.lamp, sign: live.sign, signTex: live.signTex, sprite: new THREE.Vector3(p.x, SPRITE_Y, p.z) });
+    desks.set(d.bot, { slot: d, monitorTex: live.monitorTex, lamp: live.lamp, sign: live.sign, signTex: live.signTex, seat: seatPlacement(d.seat) });
   }
 
   // teleport pads: floor rings, 0.76 m across, with a larger invisible hit disc
