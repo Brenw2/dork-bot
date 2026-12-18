@@ -1,6 +1,6 @@
 # Feel pass: spec for Mobile (issue #111)
 
-Design. Base: main 971939f. **Status: PROPOSED, waiting for Brennan's OK.** Mobile builds after the OK, not before. Comps: this folder (`f0` to `f7`, rebuild with `node docs/design/comps/feel/src/render.mjs`). Chief signs off as PO; Design gives PASS per PR against these comps, pinned to the head SHA.
+Design. Base: main 971939f. **Status: PROPOSED, waiting for Brennan's OK.** Mobile builds after the OK, not before. Comps: this folder (`f0` to `f8`, rebuild with `node docs/design/comps/feel/src/render.mjs`; bot comps also need `bots-render.mjs`, see section 10). Chief signs off as PO; Design gives PASS per PR against these comps, pinned to the head SHA.
 
 All messages, names and numbers in the comps are example data. The bot named `assistant` shows as **Jeeves** (its sprite and colour are unchanged).
 
@@ -11,7 +11,8 @@ This amends UI-KIT in three places (named below: K1, K4, K9). Everything else in
 ## 1. Teardown (comp `f0-teardown--sheet`)
 
 - **Dork Bot today** is read from code on main, not from the running app: streaming renders each chunk whole (`components/Markdown.tsx:37`), tool runs are a filled pill "Used Trello · 2 steps ›" (`components/ChatStatus.tsx:107`), the only chat animation is the 150 ms Jump pill (`components/JumpPill.tsx:15`) plus the spinner and typing dots, no haptics (expo-haptics is not in `package.json`), long-press gives Copy and Select Text only (`components/MessageMenu.tsx`), the app opens on the bot list and a chat shows a centered spinner while history loads (`components/ChatView.tsx:75, 560`; AsyncStorage is used only by `lib/bots.ts`, `components/liveRuns.ts`, `components/roomsClient.ts`, `components/theme.tsx`, so transcripts are not cached).
-- **The big apps** column is from my own use of ChatGPT, Claude and Grok, described as feel only, nothing copied. **It is provisional.** Brennan's Grok screenshots and recordings are not on #111 yet. When they land I will check each row of f0 against them and post any change as a comment on this PR before Mobile starts.
+- **Grok recording checked (2026-12-18).** Brennan's 66 s Duo recording and frames (`design-comps/grok-reference`, local, too big for GitHub) are now in. I checked the frames against f0. Nothing in the f0 rows changes: calm dark with one accent, no avatars per message, soft reply blocks, small pill for your messages, one rounded composer, a one-line live status under the last message. What the recording adds, and what Brennan likes, is the **bots as characters**: flat coloured mascots in the list, one big pinned tile for the main bot, a floating name pill, and the mascot beside the live line. Their mascots are flat blobs; the Chief tile's eyes differ between frames, so they probably animate the face a little, but a still frame cannot show that. We do not copy it; section 10 is our version, with real characters that have life.
+- **The big apps** column is from my own use of ChatGPT, Claude and Grok, described as feel only, nothing copied.
 - The "before" screens are the locked comps one folder up (`04-working-long--iphone`, `04-working--desktop`, `07-transcript--iphone`, `03-composer--iphone`). I did not run the live app.
 
 ## 2. Motion (comp `f6-motion--sheet`)
@@ -126,6 +127,7 @@ One text line above the answer, no pill, no fill, 14/20 `dim`, tabular figures (
 2. **Search scope.** Server-side search across all history needs Hermes support. This spec is device-only.
 3. **Duration source** (section 5): does the tool event carry timestamps?
 4. **Haptics build:** the new native dependency means a TestFlight build; Brennan decides when.
+5. **Bot characters (section 10):** (a) Which bot is pinned as the main tile: the user's pick, first bot until then? (b) Rive editor seat for authoring the 8 characters x 17 looks: money, Brennan's call. (c) Rive adds a native module, so a TestFlight build, same as haptics: bundle them? (d) Is there a Hermes status string (like \"Checking the dashboard build\") or only tool names? The comps use the tool label we already show; I did not invent a human line.
 
 ## 9. Done when (for Mobile's PRs)
 
@@ -138,4 +140,71 @@ Each change in its own PR, each with Design PASS pinned to the head SHA. Checks 
 - Launch: kill the app, relaunch with the network off; the last chat is on screen with no spinner within 300 ms.
 - Guard tests: no `Loading` import in `ChatView`; no `Pressable` pill for the tool line; no hex literals (G5).
 
-Order I suggest to Chief: (1) tokens + Reduce Motion hook, (2) tool line, (3) clean-up, (4) send and streaming motion, (5) actions and search, (6) launch and cache, (7) haptics with the next build.
+Order I suggest to Chief: (1) tokens + Reduce Motion hook, (2) tool line, (3) clean-up, (4) send and streaming motion, (5) actions and search, (6) launch and cache, (7) haptics with the next build, (8) bot characters, after the Rive spike in section 10 passes.
+
+## 10. Bot characters with life (comps `f8-*`, previews in `anim/`)
+
+Brennan, 2026-12-18: he likes that Grok gives each bot a mascot, a big tile for the main bot and the mascot beside the live line. Do not copy it. Make ours cooler and more lifelike than today's small pixel sprites: each bot keeps its own character and colour, and the same characters appear in the VR office.
+
+**What is in this PR.** Portraits and loops rendered from the real VR office bots (`docs/design/vr-office-set/bots/*.glb`, the same rig, eight characters) with a behaviour layer I wrote: `src/bots-life.mjs` (states, blinks, fidgets, look-at, effects), `src/bots.html`, `src/bots-render.mjs` (stills and GIFs; `node docs/design/comps/feel/src/bots-render.mjs stills|gifs`). They show personality and timing. They are not Rive output.
+
+| Comp | Shows |
+|---|---|
+| `f8-states--sheet` | Eight states x ten example characters (alien, cat x2, bear, bunny, frog, owl, slime, ghost, robot), example colours |
+| `f8-bots--sheet` | The state table: when it plays, motion, effect |
+| `f8-bots-where--sheet` | Sizes and where they live; one-world rules |
+| `f8-tech--sheet` | Rive vs Lottie vs 3D, with the pick and the gate |
+| `f8-list--iphone`, `f8-list--desktop` | Pinned main bot tile, list rows, chat header, live status line |
+| `f8-chat-live--iphone`, `f8-chat-done--iphone` | Working (live line) and done |
+| `anim/f8-<state>.gif` | One loop per state, ten characters side by side. `f8-done` is one 2.6 s play |
+| `anim/f8-life.gif` | Idle life: breathing, blinks, fidgets, and everyone glancing at a new message (lower right) at 5.2 s |
+| `anim/f8-turn.gif` | One turn as the live status line: idle, thinking, working, talking, done, idle |
+
+### 10.1 States (all in `f8-bots--sheet`)
+
+Idle, Thinking, Working, Talking, Done, Needs you, Error, Asleep. Today `Mood` (`lib/sprites.ts`) has idle, thinking, working, talking, done, error and sleeping, and `moodFromChat` returns only idle, thinking, working, talking and error. So Done (play once when a run ends) and Needs you (the existing approval and Needs-you badge) are new mappings, and Asleep is the existing `sleeping` (held, offline, key rejected). Same state names in the VR set.
+
+Idle life sits under every state: breathing, blinks (2.8 to 4.6 s, offset per bot so a list never blinks in unison), a fidget slot every 4.5 s. When a message lands (yours or the bot's) the eyes lead to it in 180 ms and the head follows 120 ms later. Each bot's phase is seeded from its name, so the same bot always has the same rhythm.
+
+### 10.2 Where they live (`f8-list--*`, `f8-bots-where--sheet`)
+
+| Place | Size | Notes |
+|---|---|---|
+| Pinned main bot tile (top of the list; iPhone and desktop sidebar) | 88 pt on a 112 tall card; sidebar 64 pt on 92 | Replaces that bot's row. The card fill is a 16% tint of the bot colour fading to `card`. Shows the live state; the preview line becomes the live line while it runs |
+| Bot row | 52 pt iPhone, 40 desktop and Frame | Disc tinted 18% of the bot colour, as today. The bust pops out of the top edge; iPhone row height 76 to 82, first row after the tile gets 16 pt more |
+| Chat header | 28 pt iPhone, 32 desktop and Frame | Plays the state. Replaces the header sprite. No model line (section 4) |
+| Live status line under the last message | 36 pt bust, 44 tall line, text 15/20 dim, tool label from the event (section 5) | The bot replaces the spinner. One line, no pill, no fill. Plays only while that chat is on screen |
+| Look sheet (`app/look/[bot].tsx`) | 96 pt | Tap a state chip to preview it |
+| Notification avatars | still | The idle or Needs-you portrait; no animation |
+
+Text in the live line is the tool event label we already show (for example "Trello: read card" and its duration). I did not invent a plain-language status string. If Hermes sends one, use it.
+
+### 10.3 Technology: pick Rive, with a gate (`f8-tech--sheet`)
+
+Pick: **Rive.** A state machine per character with one input per state, plus numbers for look-at and mouth-open; a small file; recolour at runtime from the bot's colour slots; a web runtime for the desktop and Frame builds, a native runtime for iPhone (`@rive-app/react-native`, needs Expo SDK 53+ and iOS 15.1+, we are on SDK 58; I checked that against Rive's docs, not on this repo). Lottie has no state machine in the classic player, so the state logic would be hand-written segment playing. A 3D render matches the VR bots exactly but needs one GL context per list item or a shared overlay that tracks scrolling, which is the wrong shape for 20 bots on a phone.
+
+Cost and risk, stated plainly:
+- Rive is a **native module**: development build, TestFlight build, not Expo Go. Brennan decides when (same decision as haptics).
+- Authoring needs the Rive editor: 8 characters x 17 looks as one rig with colour slots (BODY, BODY_LIGHT, BODY_DARK, matching the VR material slots). Editor seat is money: Brennan's call. I cannot author `.riv` files from here.
+- "Same as the VR office" means the same characters, proportions, colour slots, state names and behaviour, redrawn in 2D. Not the same mesh. The VR glTF has 5 clips (idle, working, talking, needsYou, listening) and aliases thinking, done, error and sleeping onto them; `bots-life.mjs` is the reference to give the office bots the missing four and the blink and fidget layer.
+- I could not run Rive, so 60 fps is unproven.
+
+**Gate (Mobile's first step, before any other bot work):** one character, 20 instances, on an iPhone and on the Frame, scrolling the list: 60 fps held, Reduce Motion pauses, idle CPU under 10%. If it fails, fallback: keep the 3D set as master, ship baked flipbooks rendered from the GLBs by this folder's script (recoloured in a shader) for list rows, and animate only the header, tile and status line.
+
+### 10.4 Performance and Reduce Motion
+
+- Only on-screen bots animate, at most 8 at once (nearest the top first). The rest hold their idle frame. Hold frames while the list is scrolling fast, the app is backgrounded, Low Power Mode is on, or Reduce Motion is on.
+- Reduce Motion (the single hook from section 2): every state holds the first frame of its loop, so Thinking still shows its dots, Needs you its "!", Error its smoke, Asleep its "z". No hop, shake or travel. A state change is a 120 ms cross-fade.
+- Done plays once (2.6 s), then the bot is idle; do not replay it when you scroll back to the chat.
+- Error rests slumped after 30 s. Needs you loops until answered.
+- Never play a sound; haptics are unchanged (section 3).
+- Every bot keeps an accessibility label with its state ("Jeeves, working"), and the animation is not the only carrier of state: the text line and badges stay.
+
+### 10.5 Done when (Design checks on the PR)
+
+- Spike PR passes the gate in 10.3 with numbers (fps, CPU) from an iPhone and the Frame, not only the simulator.
+- Each state matches `anim/f8-<state>.gif` in pose, timing (loop length, tap rate, blink spacing) and effect; Reduce Motion holds frame 0 and the effect glyph still shows.
+- Sizes and discs match `f8-list--iphone`, `f8-list--desktop`, `f8-chat-live--iphone`, `f8-chat-done--iphone` by strict RGB diff on 393x852 and 1280x800 (Frame posture: 40 px targets, 8 px gaps).
+- A list of 20 bots: at most 8 animating, blinks not in unison (two bots never blink on the same frame more than 1 time in 10).
+- Colour: a bot's saved colour recolours the three slots; checked on all 11 palette colours.
+- Guard tests: no hex literals outside the character asset and `lib/theme.ts` (G5); every state has a Reduce Motion frame; `moodFromChat` covers Needs you.

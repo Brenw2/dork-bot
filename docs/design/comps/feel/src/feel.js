@@ -130,6 +130,77 @@ desktop('f0-teardown--sheet', `<div class="sheetpg"><h1>Teardown: how Dork Bot f
  <tr><td>Per-message actions</td><td class="k">Long-press: Copy, Select Text (MessageMenu.tsx). No edit, regenerate, share, read aloud per message, or search</td><td class="k">Row under the latest reply: copy, read aloud, regenerate, share; edit on your message; search</td><td class="k">f3 and f4</td></tr></table>
  <p>Dork Bot screens for “before” are the locked comps already in this folder’s parent (04-working-long--iphone, 04-working--desktop, 07-transcript--iphone, 03-composer--iphone). I did not run the live app for this; the iPhone 393x852 and desktop 1280x800 comps are the same renders Mobile built to.</p></div>`);
 
+// ================= 8. bot characters (section 10 of SPEC.md) =================
+// Portraits are rendered from the VR office's 3D bots (node docs/design/comps/feel/src/bots-render.mjs stills). Colours and characters are example data.
+const BC = { chief: '#F25F5C', design: '#5AB0F2', assistant: '#4CC38A', mobile: '#F2A65A', schedules: '#D9DCE3', homelab: '#3FC1C9', scout: '#F06A9A' };
+const bv = (bot, s, st = 'idle') => `<div class="bv" style="--s:${s}px;background:${mix(BC[bot], 0.18)}"><img src="../bots/${bot}-${st}.png" alt=""></div>`;
+const nm = (b) => (b === 'assistant' ? JN : b);
+const rowB = (o) => `<div class="row bx ${o.sel ? 'sel' : ''}">${bv(o.bot, 52, o.st)}<div class="body"><div class="l1"><div class="name">${nm(o.bot)}</div><div class="time">${o.time}</div><span class="chev">›</span></div><div style="display:flex;gap:8px;align-items:flex-start"><div class="pv ${o.kind ?? ''}" style="flex:1">${o.pv}</div>${o.badge ? `<span class="badge" style="margin-top:1px">${o.badge}</span>` : ''}</div></div></div>`;
+const drowB = (o) => `<div class="drow ${o.sel ? 'sel' : ''}">${bv(o.bot, 40, o.st)}<div class="m"><div class="l1"><div class="n">${nm(o.bot)}</div><div class="tm">${o.time}</div></div><div style="display:flex;gap:6px;align-items:center"><div class="p ${o.kind ?? ''}" style="flex:1">${o.pv}</div>${o.badge ? `<span class="badge sm">${o.badge}</span>` : ''}</div></div></div>`;
+const ptile = (o) => `<div class="ptile" style="background:linear-gradient(120deg, ${mix(BC[o.bot], 0.16)} 0%, var(--card) 62%)">${bv(o.bot, o.s ?? 88, o.st)}<div style="min-width:0;flex:1"><div class="n">${o.bot}</div><div class="j">Chief of staff</div><div class="p ${o.kind ?? ''}">${o.pv}</div></div><div class="tm">${o.time}</div></div>`;
+const lline = (bot, st, txt, o = {}) => `<div class="lline ${o.bad ? 'bad' : ''}">${bv(bot, o.s ?? 36, st)}<span>${txt}</span>${o.cur ? `<span class="cur">· ${o.cur}</span>` : ''}${o.d ? `<span class="d">${o.d}</span>` : ''}</div>`;
+const qnB = (st) => `<div class="qnav"><div class="back" style="width:78px">${I.back}<span>Bots</span></div><div class="grow" style="flex:1;display:flex;justify-content:center;min-width:0"><div class="ttl">${bv(J, 28, st)}<div><div class="t1">${JN}</div></div></div></div><div class="ibtn more" style="width:78px;justify-content:flex-end;padding-right:6px">${I.dots}</div></div>`;
+const qdB = (st) => `<div class="qnav"><div class="dib" style="color:${DIM};width:40px;height:40px">${I.sidebar}</div><div class="ttl" style="margin-left:4px">${bv(J, 32, st)}<div><div class="t1">${JN}</div></div></div><div style="flex:1"></div><div class="dib more" style="color:${DIM};width:40px;height:40px">${I.dots}</div></div>`;
+const CHIEF = { ...ROS[0], bot: 'chief' };
+const LIST = [{ ...ROS[1], st: 'thinking' }, { ...ROS[2], st: 'needsYou' }, { ...ROS[3], st: 'idle' }, { ...ROS[4], st: 'idle' }, { ...ROS[5], st: 'error' }, { ...ROS[6], st: 'idle' }];
+const sideB = (rows, tile) => `<div class="side"><div class="sidehd"><div class="t">Dork Bot</div><div class="dib" style="color:${DIM}">${I.more}</div><div class="dib" style="color:${TEXT}">${I.compose}</div></div>${tile}<div style="display:flex;flex-direction:column;gap:2px">${rows.map(drowB).join('')}</div></div>`;
+
+iphone('f8-list--iphone', `${listNav()}${ptile({ ...CHIEF, st: 'idle' })}<div class="rows">${LIST.map(rowB).join('')}</div>`,
+  ann(16, 150, 'pinned main bot tile: 88 pt bust on a 112 tall card, character looks at you. Replaces its row; same tap target') +
+  ann(16, 300, 'rows: 52 pt disc, bust pops out of the top edge. State shown on the bot, not by a dot') +
+  ann(16, 392, 'design: thinking (hand on chin, dots). Jeeves: needs you (arm up, red !). homelab: error (slumped, smoke)'));
+
+iphone('f8-chat-live--iphone', `${qnB('working')}<div class="transcript">${PRIOR}${MINE_Q}${lline('assistant', 'working', 'Trello: read card', { d: '9 s' })}</div>${cmp({ ph: `Message ${JN}`, stop: true })}${safe}`,
+  ann(14, 64, 'header: 28 pt bust shows the state; no model line') +
+  ann(16, 500, 'live status line: 36 pt bust + the tool event label we already show (section 5). Text is dim; the bot is the spinner') +
+  ann(16, 560, 'one line, no pill, no fill. Bot animates only while this chat is on screen'));
+
+iphone('f8-chat-done--iphone', `${qnB('done')}<div class="transcript">${PRIOR}${MINE_Q}${tl('Worked for 40 s · 6 steps')}${REPLY()}${lline('assistant', 'done', '', { s: 36 })}</div>${cmp({ ph: `Message ${JN}` })}${safe}`,
+  ann(16, 596, 'done: plays once (2.6 s) when the run ends, then the line goes away and the header bot is idle') +
+  ann(14, 64, 'header bot plays the same state'));
+
+desktop('f8-list--desktop', `<div class="dwin">${sideB(LIST, ptile({ ...CHIEF, s: 64, st: 'idle', pv: 'Card 18 is with Design. I’ll merge the UI fixes once the comps are locked.' }))}<div class="main">${qdB('working')}<div class="transcript dcol">${PRIOR}${MINE_Q}${lline('assistant', 'working', 'Trello: read card', { d: '9 s' })}</div><div class="dcomp dcol quiet">${composer(J, { ph: `Message ${JN}`, stop: true })}</div></div></div>`,
+  ann(24, 52, 'sidebar: pinned tile 92 tall, 64 pt bust; rows 40 pt discs (Frame: 8 between rows, 40 targets)') +
+  ann(334, 62, 'header bust 32; status line bust 36 under the last message'));
+
+// the state table
+const SROWS = [
+  ['idle', 'Idle', 'No run in progress', 'Breathes (3.4 s). Blinks every 2.8 to 4.6 s, one in three a double blink. Every 4.5 s there is a 60% chance of one small fidget: glance aside, head tilt, shoulder stretch, little wave. When a message lands, eyes go to it in 180 ms and the head follows, holds 1.9 s, returns.', 'none'],
+  ['thinking', 'Thinking', 'Run started, no tool and no text yet', 'Head tilts, eyes up and to the side, hand on chin.', 'three dots light in turn, 0.4 s each'],
+  ['working', 'Working', 'A tool event is running', 'Head down at a small console, both hands tapping (0.42 s), eyes scan along a line.', 'tool sparks orbit the head'],
+  ['talking', 'Talking', 'Reply text is streaming', 'Faces you. Mouth opens with each word the steady reveal (section 2) shows, so it stops when the text stops. Small nods, one hand gestures.', 'none'],
+  ['done', 'Done', 'Run ended well (once, 2.6 s)', 'Crouch, jump with both arms up, squint-smile, land, settle. Plays once if the chat is on screen, then idle.', 'stars burst out and fade'],
+  ['needsYou', 'Needs you', 'Approval or question waiting', 'Sits up, looks at you, arm up and waving, small bounce. Loops until you answer.', 'red “!” bounces above the head'],
+  ['error', 'Error', 'Run failed', 'Slumps, eyes small, mouth flat, a shiver for 0.55 s every 1.8 s. Rests slumped after 30 s.', 'grey smoke puffs, “!” flashes'],
+  ['asleep', 'Asleep', 'Held, offline or key rejected', 'Eyes shut, head down, slow breathing.', '“z” drifts up'],
+];
+desktop('f8-bots--sheet', `<div class="sheetpg"><h1>Bot characters: eight states</h1><p style="margin-top:-8px">The same characters as the VR office, each in its own colour. Stills here; the loop for each state is in <code>comps/feel/anim/f8-&lt;state&gt;.gif</code>. Reduce Motion holds the first frame of the state (the dots, “!” and “z” still show), no hop, no shake.</p>
+  <table class="tbl"><tr><th></th><th>State</th><th>When</th><th>Motion</th><th>Effect</th></tr>${SROWS.map(([k, n, w, m, f]) => `<tr><td style="padding:14px 10px 4px">${bv('chief', 44, k)}</td><td>${n}</td><td class="k" style="white-space:normal;width:190px">${w}</td><td class="k" style="white-space:normal">${m}</td><td class="k" style="white-space:normal;width:190px">${f}</td></tr>`).join('')}</table></div>`);
+
+// where they live + sizes
+const ladder = (bot, items) => items.map(([s, label, st]) => `<div style="display:flex;flex-direction:column;align-items:center;gap:8px;padding-top:${Math.round(s * 0.46)}px"><div style="height:${s}px;display:flex">${bv(bot, s, st)}</div><div style="font:600 13px/16px var(--font);text-align:center">${label}</div><div class="fxn" style="text-align:center;max-width:150px">${s} pt</div></div>`).join('');
+desktop('f8-bots-where--sheet', `<div class="sheetpg"><h1>Where the bots live</h1>
+  <div class="cols" style="gap:36px;align-items:flex-end">${ladder('chief', [[88, 'Main bot tile', 'idle'], [52, 'Bot row (iPhone)', 'thinking'], [40, 'Bot row (desktop, Frame)', 'idle'], [36, 'Live status line', 'working'], [32, 'Chat header (desktop, Frame)', 'talking'], [28, 'Chat header (iPhone)', 'idle'], [96, 'Look sheet (all 8 states on tap)', 'done']])}</div>
+  <div class="cols" style="margin-top:6px"><div class="card2" style="flex:1"><h3>Rules</h3><ul style="padding-left:18px"><li>Same character, look and colour everywhere for one bot: the Look sheet picks it, as today (<code>lib/sprites.ts</code> looks, 8 characters, 17 looks).</li><li>The disc tint stays 18% of the bot colour. The bust pops out of the top edge; nothing else leaves the disc.</li><li>Only what is on screen animates, at most 8 at once (nearest the top first); the rest hold their idle frame. Scrolling fast, backgrounded app, Low Power Mode and Reduce Motion: hold the frame.</li><li>The pinned main bot is the one the user pins (first bot until they do). Pin and unpin from the row menu. That is a decision for Chief (section 8).</li></ul></div>
+  <div class="card2" style="flex:1"><h3>One world with the VR office</h3><ul style="padding-left:18px"><li>The portraits and loops here are rendered from the office bots (<code>docs/design/vr-office-set/bots/*.glb</code>) by <code>comps/feel/src/bots-life.mjs</code>.</li><li>The VR glTF has 5 clips today (idle, working, talking, needsYou, listening); thinking, done, error and asleep are aliases. <code>bots-life.mjs</code> is the reference for the missing four, plus blinks and fidgets, so the office bots get the same personality.</li><li>State names and colour slots (BODY, BODY_LIGHT, BODY_DARK) are shared between app and VR.</li><li>Notification avatars (<code>docs/NOTIFICATION-AVATARS.md</code>) use the idle or needs-you portrait as a still.</li></ul></div></div></div>`);
+
+// technology
+const T = (a) => `<tr><td>${a[0]}</td>${a.slice(1).map((x) => `<td class="k" style="white-space:normal">${x}</td>`).join('')}</tr>`;
+desktop('f8-tech--sheet', `<div class="sheetpg"><h1>How to build it: pick Rive, with a gate</h1>
+  <table class="tbl"><tr><th></th><th>Rive (pick)</th><th>Lottie</th><th>3D render (three.js / r3f)</th></tr>${[
+    ['State logic', 'State machine with inputs. One input per state, plus look-at and word-open numbers. Fits the eight states directly.', 'No state machine in the classic player: Mobile hand-plays segments by marker and fades between them.', 'Free: it is code (this folder’s bots-life.mjs is the behaviour).'],
+    ['Size', 'About 30 to 80 KB a character (est.), vector.', 'JSON, probably 100s of KB each with this much motion (est.).', 'About 130 KB a GLB, plus three.js.'],
+    ['iPhone', '@rive-app/react-native (Nitro), Expo SDK 53+, iOS 15.1+; we are on 58. Native module: development build and a TestFlight build, not Expo Go.', 'lottie-react-native (native, mature).', 'expo-gl. One GL context per list item is too heavy; one shared overlay canvas must track scrolling.'],
+    ['Desktop and Frame', 'Rive web runtime (canvas, WASM) in the Chromium panel.', 'lottie-web.', 'WebGL in Chromium; GPU on the Frame’s arm64 Linux is unmeasured.'],
+    ['7 to 20 bots at 60 fps', 'Cheap per instance; gate: spike on the iPhone and the Frame with 20 running.', 'Fine for a few; 20 animating is heavier.', 'Risky (see above).'],
+    ['Reduce Motion', 'Pause the state machine at frame 0 per state.', 'Same.', 'Hold time 0.'],
+    ['Same as the VR bots', 'Re-drawn in 2D from the 3D set, same proportions, slots and state names. Not the same mesh.', 'Same (drawn in After Effects).', 'The same GLBs. Best match.'],
+    ['Authoring', 'Rive editor: 8 characters x 17 looks as one rig with colour slots. Needs an editor seat; money is Brennan’s call.', 'After Effects.', 'None; all code.'],
+  ].map(T).join('')}</table>
+  <div class="cols"><div class="card2" style="flex:1"><h3>Why Rive</h3><p>It is built for this: one small file per character with a state machine, recolour at runtime, and a web runtime for the desktop and Frame builds. Lottie would put the state logic in our code. 3D matches the VR bots exactly but does not fit a list of 20 on a phone.</p></div>
+  <div class="card2" style="flex:1"><h3>Gate before any build (Mobile, step 1)</h3><p>A spike with one character and 20 instances: 60 fps on an iPhone and on the Frame while scrolling, Reduce Motion pauses, under 10% CPU idle. If it fails: keep 3D as the master and ship baked flipbooks (frames rendered from the GLBs by this folder’s script, recoloured in a shader) for lists, animated bust only in the header, tile and status line.</p></div></div>
+  <p style="color:#9298A0;font-size:13px">I could not run Rive here. Everything shown in the previews is the 3D set under my behaviour script, so it shows personality and timing, not Rive output or Rive performance.</p></div>`);
+
 const css = document.createElement('style');
 css.textContent = `.fl .drow .tm, .fl .drow .p, .fl .ttl .t2, .fl .sbtn, .fl .reply code { font-size: 14px; } .fl .dib { width: 40px; height: 40px; } .frame.desktop .qnav { border-bottom: 0; }`;
 document.head.appendChild(css);
