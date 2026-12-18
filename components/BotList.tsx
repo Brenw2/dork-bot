@@ -116,6 +116,7 @@ export function BotList({ onSelect, selected, compact = false, onSelectRoom, sel
     Menu.show(
       'Dork Bot',
       [
+        { text: 'Search all chats…', icon: 'search', onPress: () => router.push('/search') },
         { text: 'Usage…', icon: 'clock', onPress: () => router.push('/usage') },
         { text: 'Notifications…', icon: 'chats', onPress: () => router.push('/notifications') },
         // Only once there is a choice (Classic alone has nothing to pick).

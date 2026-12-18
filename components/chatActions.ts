@@ -69,7 +69,7 @@ export function onChatsChanged(fn: () => void): () => void {
   chatsListeners.add(fn);
   return () => void chatsListeners.delete(fn);
 }
-function notifyChatsChanged() {
+export function notifyChatsChanged() {
   chatsListeners.forEach((fn) => fn());
 }
 

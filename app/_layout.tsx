@@ -123,6 +123,7 @@ function Screens(): ReactNode {
       <Stack.Screen name="work/[bot]" options={popup('Work')} />
       <Stack.Screen name="work-session/[bot]" options={popup('Work')} />
       <Stack.Screen name="notifications" options={popup('Notifications')} />
+      <Stack.Screen name="search" options={popup('Search')} />
       <Stack.Screen name="appearance" options={popup('Appearance')} />
       {/* Usage draws its own header (back, large title, Updated line) on the phone: a pushed screen, not a sheet. */}
       <Stack.Screen name="usage" options={isDesktop ? popup('Usage') : { title: '', headerShown: false }} />

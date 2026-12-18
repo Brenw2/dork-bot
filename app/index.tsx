@@ -9,20 +9,19 @@ import { isDesktop } from '@/components/desktop';
 import { EmptyState } from '@/components/States';
 import { useLayoutClass } from '@/components/useLayoutClass';
 import { setListHidden, useListHidden } from '@/components/useListHidden';
-import { CHAT_MAX_WIDTH, DESKTOP_SIDEBAR_WIDTH, foldNavFor, SIDEBAR_WIDTH } from '@/lib/layoutClass';
+import { CHAT_MAX_WIDTH, DESKTOP_SIDEBAR_WIDTH, DESKTOP_TWO_PANE, foldNavFor, SIDEBAR_WIDTH } from '@/lib/layoutClass';
 import { makeStyles } from '@/components/theme';
 
 // Phones, the folded Duo and the open Duo in portrait: the bot list, and a tap pushes the chat.
 // Open Duo in landscape and a wide desktop window: a slim bot list on the left, the chat in the
 // rest. The chat's header has a button that hides the list, so the chat gets the whole width.
-const DESKTOP_TWO_PANE = 720;
 const DESKTOP_CHAT_MAX = 820;
 
 export default function Home() {
   const styles = useStyles();
   const { width } = useWindowDimensions();
   const cls = useLayoutClass();
-  const params = useLocalSearchParams<{ bot?: string; chat?: string; at?: string; n?: string; room?: string }>();
+  const params = useLocalSearchParams<{ bot?: string; chat?: string; at?: string; n?: string; room?: string; find?: string }>();
   // A group room open in the right pane (a room push on two panes, or a tap on a room row).
   const [selectedRoom, setSelectedRoom] = useState<string | null>(params.room ?? null);
   useEffect(() => {
@@ -96,6 +95,7 @@ export default function Home() {
             inPane
             focusAt={params.bot === selected ? params.at : undefined}
             focusNonce={params.bot === selected ? params.n : undefined}
+            findText={params.bot === selected ? params.find : undefined}
             maxWidth={isDesktop ? DESKTOP_CHAT_MAX : CHAT_MAX_WIDTH}
             list={{ hidden: !showList, toggle: () => setListHidden(showList) }}
           />
