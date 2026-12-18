@@ -60,12 +60,15 @@ describe('Select Text wiring', () => {
     expect(work).toContain('<Reply');
   });
 
-  it('the menu has Copy, Select Text and Cancel, and on the web adds no Pressable that could capture a drag', () => {
+  it('the menu has Copy, Select Text and Cancel, and on the web adds no Pressable around the text that could capture a drag', () => {
     const src = read('components/MessageMenu.tsx');
-    expect(src).toContain("text: 'Copy'");
+    expect(read('lib/messageActions.ts')).toContain("copy: 'Copy'");
     expect(src).toContain("text: 'Select Text'");
     expect(src).toContain("style: 'cancel'");
-    expect(src).toMatch(/if \(WEB_SELECT\) return <View style=\{style\}>\{children\}<\/View>/);
+    // No actions (the group chat, routine screens): the web gets the bare View it always had.
+    expect(src).toMatch(/if \(!actions\) return <View style=\{style\}>\{children\}<\/View>;/);
+    // With actions the wrapper is still a View (hover + right click); the only Pressable is the small ⋯ button, shown on hover.
+    expect(src).toMatch(/<View style=\{style\} \{\.\.\.hoverProps\}>/);
   });
 
   it('message text is mouse-selectable on the web and never switches selection off', () => {
