@@ -1,0 +1,69 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Dork Bot: bots with life (feel pass, issue #111). Driven by bots-render.mjs</title>
+<script type="importmap">{"imports":{"three":"../../../../../node_modules/three/build/three.module.js"}}</script>
+<body style="margin:0;background:#0F1012">
+<canvas id="gl"></canvas><canvas id="out"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { makeLively, lively } from './bots-life.mjs';
+
+// One portrait camera for every use. World window 0.73 wide x 0.95 tall (y 0.55 to 1.5): the disc is the lower 0.65 x 0.65 of it; ears, antennae and the fx pop out above.
+const W = 288, H = 374;
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H, false);
+renderer.setClearColor(0x000000, 0);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight('#dfe6f2', '#6b6558', 1.1));
+const key = new THREE.DirectionalLight('#fff4e0', 2.3); key.position.set(1.6, 2.4, 3); scene.add(key);
+const rim = new THREE.DirectionalLight('#9bb4ff', 1.0); rim.position.set(-3, 2, -2); scene.add(rim);
+const camera = new THREE.PerspectiveCamera(18, W / H, 0.1, 50);
+camera.position.set(0, 1.025, 3);
+camera.lookAt(0, 1.025, 0);
+
+const bots = new Map();
+function botFor(s) {
+  const k = [s.character, s.variant ?? 0, s.color, s.seed ?? 1].join('|');
+  if (!bots.has(k)) { const b = makeLively({ character: s.character, variant: s.variant ?? 0, color: s.color, seed: s.seed ?? 1 }); b.visible = false; scene.add(b); bots.set(k, b); }
+  return bots.get(k);
+}
+function drawBot(s) {
+  const b = botFor(s);
+  b.visible = true;
+  lively(b, s.state, s.t ?? 0, { look: s.look, lookAt: s.lookAt, reduce: s.reduce, noBlink: s.noBlink });
+  renderer.render(scene, camera);
+  b.visible = false;
+  return renderer.domElement;
+}
+window.bust = (s) => { drawBot(s); return renderer.domElement.toDataURL('image/png'); };
+
+const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+const mix = (hex, t, base) => { const a = rgb(base), b = rgb(hex); return 'rgb(' + a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',') + ')'; };
+
+// layout: { w, h, bg, cells: [{ x, y, s, spec, disc, discMix, pop }], texts: [{ x, y, t, font, color, align }], rects: [{x,y,w,h,r,fill}] }
+const out = document.getElementById('out');
+window.frame = (L) => {
+  out.width = L.w; out.height = L.h;
+  const g = out.getContext('2d');
+  g.fillStyle = L.bg; g.fillRect(0, 0, L.w, L.h);
+  for (const r of L.rects ?? []) { g.fillStyle = r.fill; g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, r.r ?? 0); g.fill(); }
+  for (const c of L.cells ?? []) {
+    const { x, y, s } = c;
+    if (c.disc !== false) { g.fillStyle = mix(c.spec.color, c.discMix ?? 0.18, L.bg); g.beginPath(); g.arc(x + s / 2, y + s / 2, s / 2, 0, Math.PI * 2); g.fill(); }
+    const src = drawBot(c.spec);
+    g.save();
+    g.beginPath();
+    if (c.pop !== false) { g.moveTo(x - s * 0.2, y - s * 0.6); g.lineTo(x + s * 1.2, y - s * 0.6); g.lineTo(x + s * 1.2, y + s / 2); g.arc(x + s / 2, y + s / 2, s / 2, 0, Math.PI, false); g.lineTo(x - s * 0.2, y + s / 2); g.closePath(); }
+    else g.arc(x + s / 2, y + s / 2, s / 2, 0, Math.PI * 2);
+    g.clip();
+    // the portrait is 0.73 x 0.95 world and the disc is 0.65 of it: the image is 1.123 s wide, 1.46 s tall, bottom on the disc
+    g.drawImage(src, x - s * 0.0615, y + s - s * 1.46, s * 1.123, s * 1.46);
+    g.restore();
+  }
+  for (const t of L.texts ?? []) { g.font = t.font; g.fillStyle = t.color; g.textAlign = t.align ?? 'left'; g.textBaseline = 'alphabetic'; g.fillText(t.t, t.x, t.y); }
+  return out.toDataURL('image/png');
+};
+document.fonts.ready.then(() => { document.body.dataset.ready = '1'; });
+</script>
