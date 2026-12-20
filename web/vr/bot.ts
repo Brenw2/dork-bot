@@ -439,10 +439,10 @@ export const POSES: Record<PoseName, { period: number; at: (t: number) => PoseVa
     period: 1.6,
     at: (t) => ({ ...SEATED, hips: [0, 0.6, 0], torso: [0.02, 0, 0], head: [sin(t, 0.8, 0.05), -0.25 + sin(t, 3.2, 0.08), 0], mouthOpen: 1.8 + sin(t, 0.4, 1.5), shL: [-0.5, 0, 0.1], elL: [-1.0, 0, 0], shR: [-0.9 + sin(t, 1.6, 0.18), 0, -0.2], elR: [-0.9 + sin(t, 0.8, 0.25), 0, 0] }),
   },
-  // seated upright, one arm up and waving, red "!" above the head
+  // seated upright, right arm up and out to the side (in the frontal plane, so it reads from the front) waving, red "!" above the head
   needsYou: {
     period: 1.4,
-    at: (t) => ({ ...SEATED, torso: [-0.03, 0, 0], head: [-0.06, -0.15, 0], alert: 1, shL: [-0.9, 0, 0.1], elL: [-1.1, 0, 0], shR: [-2.75, 0, -0.35], elR: [0, 0, sin(t, 1.4, 0.55)] }),
+    at: (t) => ({ ...SEATED, torso: [-0.03, 0, 0], head: [-0.06, -0.15, 0], alert: 1, shL: [-0.9, 0, 0.1], elL: [-1.1, 0, 0], shR: [-0.15, 0, 2.5], elR: [0, 0, sin(t, 1.4, 0.55)] }),
   },
   // NOT in Design's four: an Idle bot that is still in its chair (until step 4 walks idle bots away). Seated, hands
   // resting on the keyboard without typing, slow breathing, the odd glance. Flagged in the PR for Design.

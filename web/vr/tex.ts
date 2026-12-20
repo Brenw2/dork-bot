@@ -51,6 +51,9 @@ export function carpet() {
     x.fillRect(k * 256 - 1, 0, 2, 1024);
     x.fillRect(0, k * 256 - 1, 1024, 2);
   }
+  // Design's budget look: lift the carpet about 12% (it read darker and bluer than the comp)
+  x.fillStyle = 'rgba(255,255,255,0.08)';
+  x.fillRect(0, 0, 1024, 1024);
   return tex(c);
 }
 

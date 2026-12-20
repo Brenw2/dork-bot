@@ -616,6 +616,12 @@ function buildSalesFloor(p, plan, ctx) {
     const sg = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.24), new THREE.MeshBasicMaterial({ map: t.tex, toneMapped: false, side: THREE.DoubleSide }));
     sg.position.set(x, y, -z);
     sg.userData.live = true;
+    sg.material.side = THREE.FrontSide;
+    // the back face is its own plane turned round, so the name reads the right way from behind the desk too
+    const back = new THREE.Mesh(sg.geometry, sg.material);
+    back.rotation.y = Math.PI;
+    back.position.z = -0.003;
+    sg.add(back);
     p.add(sg);
     for (const s of [-1, 1]) cylM(p, 0.006, 0.006, H - (y - 0.12), C.steel(), x + s * 0.38, (H + (y - 0.12)) / 2, z, 4);
     ctx.live[bot] = { ...ctx.live[bot], signTex: t, sign: sg };
@@ -633,10 +639,15 @@ function buildCeiling(p, plan) {
   const tx = textures();
   const r = plan.room;
   // drop ceiling over everything except the warehouse
-  const cm = lam({ map: rep(tx.ceiling, r.w / 1.2, r.d / 1.2), roughness: 0.95 });
-  const c = plane(p, r.w, r.d, cm, (r.x0 + r.x1) / 2, H, r.d / 2);
-  c.rotation.x = Math.PI / 2;
-  c.name = 'ceiling';
+  // the tile ceiling stops at the warehouse (SPEC section 2): one strip in front of it, one beside it
+  const w = plan.warehouse;
+  const tiles = (x0, x1, z0, z1) => {
+    const c = plane(p, x1 - x0, z1 - z0, lam({ map: rep(tx.ceiling, (x1 - x0) / 1.2, (z1 - z0) / 1.2), roughness: 0.95 }), (x0 + x1) / 2, H, (z0 + z1) / 2);
+    c.rotation.x = Math.PI / 2;
+    c.name = 'ceiling';
+  };
+  tiles(r.x0, r.x1, 0, w.z0);
+  tiles(r.x0, w.x0, w.z0, r.d);
   // fluorescent troffers on a 2.4 x 1.8 grid, instanced
   const pos = plan.troffers;
   const lens = new THREE.InstancedMesh(new THREE.BoxGeometry(1.14, 0.03, 0.54), lam({ color: '#f6f8fb', emissive: '#f4f8ff', emissiveIntensity: 3.2 }), pos.length);
@@ -650,11 +661,15 @@ function buildCeiling(p, plan) {
   });
   lens.name = frame.name = 'ceiling';
   p.add(frame, lens);
-  // warehouse: exposed dark ceiling and two pendant work lights
-  const w = plan.warehouse;
-  const wc = plane(p, w.x1 - w.x0, w.z1 - w.z0, M('#3a3d42', { roughness: 0.9 }), (w.x0 + w.x1) / 2, H + 0.01, (w.z0 + w.z1) / 2);
+  // warehouse: open ceiling. Bare dark deck, two steel beams across it and a round duct along it; no tiles, no troffers.
+  const wc = plane(p, w.x1 - w.x0, w.z1 - w.z0, M('#4a4d52', { roughness: 0.9 }), (w.x0 + w.x1) / 2, H, (w.z0 + w.z1) / 2);
   wc.rotation.x = Math.PI / 2;
   wc.name = 'ceiling';
+  const deck = M('#5d6066', { roughness: 0.7, metalness: 0.3 });
+  for (const f of [0.3, 0.7]) box(p, w.x1 - w.x0, 0.22, 0.12, deck, (w.x0 + w.x1) / 2, H - 0.11, w.z0 + (w.z1 - w.z0) * f).name = 'ceiling';
+  const duct = cylM(p, 0.18, 0.18, w.z1 - w.z0, M('#a9adb2', { roughness: 0.5, metalness: 0.4 }), (w.x0 + w.x1) / 2, H - 0.3, (w.z0 + w.z1) / 2, 12);
+  duct.rotation.x = Math.PI / 2;
+  duct.name = 'ceiling';
   // smoke detector, exit sign over the door
   ctxExit(p, plan);
   return pos.length;
@@ -729,8 +744,12 @@ export function buildSet(plan) {
   wallRun(root, { axis: 'x', fixed: ann.z0, a: ann.x0, b: ann.x1, mat: wallMat, t: 0.1 });
   wallRun(root, { axis: 'z', fixed: ann.x0, a: ann.z0, b: ann.z1, mat: wallMat, t: 0.1, gaps: [[ann.z0 + 0.4, ann.z0 + 1.5]] });
   wallRun(root, { axis: 'x', fixed: ann.z1, a: ann.x0, b: ann.x1, mat: wallMat, t: 0.1 });
-  wallRun(root, { axis: 'z', fixed: wh.x0, a: wh.z0, b: wh.z1, mat: M('#9a9d9a'), t: 0.1, gaps: [[wh.z0 + 0.5, wh.z0 + 3.4]], unit: 2 });
-  wallRun(root, { axis: 'x', fixed: wh.z0, a: wh.x0, b: wh.x1, mat: M('#9a9d9a'), t: 0.1 });
+  const conc = M('#ffffff', { map: tx.concrete, roughness: 0.9 });
+  wallRun(root, { axis: 'z', fixed: wh.x0, a: wh.z0, b: wh.z1, mat: conc, t: 0.1, gaps: [[wh.z0 + 0.5, wh.z0 + 3.4]], unit: 2 });
+  wallRun(root, { axis: 'x', fixed: wh.z0, a: wh.x0, b: wh.x1, mat: conc, t: 0.1, unit: 2 });
+  // the two outer walls are office greige: face them with concrete inside the warehouse (back wall z = D, right wall x = x1)
+  box(root, wh.x1 - wh.x0, H, 0.02, conc, (wh.x0 + wh.x1) / 2, H / 2, r.d - 0.09, 0, 2);
+  box(root, 0.02, H, wh.z1 - wh.z0, conc, r.x1 - 0.09, H / 2, (wh.z0 + wh.z1) / 2, 0, 2);
 
 
   buildReception(root, plan, ctx);

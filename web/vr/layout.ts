@@ -78,7 +78,7 @@ export const PADS: Pad[] = [
   // just inside the conference room's door gap, looking into the room
   { id: 'conference', x: conf.x1 - 0.9, z: conf.z0 + 0.8, face: { x: -1, z: 0 }, label: 'the conference room' },
   // the kitchen ('break' since the first lock): by the counter, looking at it
-  { id: 'break', x: kit.x1 - 1.3, z: kit.z0 + 3.3, face: { x: 1, z: 0 }, label: 'the kitchen' },
+  { id: 'break', x: kit.x0 + 0.9, z: kit.z0 + 1.7, face: { x: 1, z: 0 }, label: 'the kitchen' },
   { id: 'warehouse', x: wh.x0 + 1.4, z: wh.z0 + 2.2, face: { x: 1, z: 0 }, label: 'the warehouse' },
 ];
 
