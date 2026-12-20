@@ -1,0 +1,172 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Dork Bot minimal comps (issue #111)</title>
+<style>
+:root{--bg:#0E0F11;--side:#131416;--soft:#1A1B1E;--soft2:#222327;--text:#ECEDEF;--dim:#8E939B;--faint:#5C6068;--accent:#E8EAED;--on-accent:#101114}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#050506;font:400 16px/1.4 Inter,"SF Pro Text",system-ui,sans-serif;color:var(--text);padding:20px;display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;-webkit-font-smoothing:antialiased}
+section.frame{background:var(--bg);position:relative;overflow:hidden;flex:none}
+section.iphone{width:393px;height:852px;border-radius:0}
+section.duo{width:951px;height:669px}
+svg.bot{display:block;overflow:visible}
+/* sidebar list */
+.top{display:flex;justify-content:space-between;align-items:center;padding:58px 20px 0}
+.round{width:40px;height:40px;border-radius:20px;background:var(--soft2);display:grid;place-items:center}
+.round svg{width:18px;height:18px;stroke:var(--text);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pin{margin:26px auto 14px;width:132px;height:132px;border-radius:30px;background:var(--soft);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+.pin b{font-weight:500;font-size:14px}
+.row{display:flex;align-items:center;gap:16px;padding:0 24px;height:76px}
+.row .bw{width:40px;display:grid;place-items:center;flex:none}
+.row .tx{flex:1;min-width:0}
+.row .n{display:flex;justify-content:space-between;align-items:baseline}
+.row .n b{font-weight:500;font-size:17px}
+.row .n i{font-style:normal;font-size:13px;color:var(--faint)}
+.row p{font-size:15px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.row.hot p{color:var(--text)}
+.me{position:absolute;left:0;right:0;bottom:0;height:84px;padding:0 24px 18px;display:flex;align-items:center;gap:12px;font-weight:500;font-size:16px}
+.me u{width:34px;height:34px;border-radius:17px;background:var(--soft2)}
+/* chat */
+.pill{position:absolute;top:56px;left:50%;transform:translateX(-50%);height:42px;padding:0 18px 0 14px;border-radius:21px;background:rgba(34,35,39,.92);display:flex;align-items:center;gap:10px;font-weight:500;font-size:16px;z-index:3}
+.msgs{position:absolute;left:0;right:0;top:120px;bottom:110px;padding:0 20px;display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.u{align-self:flex-end;background:var(--accent);color:var(--on-accent);padding:9px 16px;border-radius:20px;font-size:16px;font-weight:500;max-width:78%}
+.b{background:var(--soft);border-radius:22px;padding:16px 18px;font-size:16.5px;line-height:1.5;max-width:94%;align-self:flex-start}
+.b a{color:var(--text);text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:3px}
+.b code{font:500 14px ui-monospace,monospace;background:var(--soft2);padding:2px 7px;border-radius:8px}
+.step{display:flex;align-items:center;gap:10px;color:var(--dim);font-size:15px;padding:2px 6px}
+.step svg.chev{width:14px;height:14px;stroke:var(--faint);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-left:2px}
+.step .shim{background:linear-gradient(90deg,var(--dim) 0,var(--text) 50%,var(--dim) 100%);-webkit-background-clip:text;color:transparent}
+.sub{margin:-6px 0 0 36px;display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--faint)}
+.sub span:before{content:"";display:inline-block;width:4px;height:4px;border-radius:2px;background:var(--faint);margin-right:10px;vertical-align:middle}
+.comp{position:absolute;left:16px;right:16px;bottom:30px;height:56px;border-radius:28px;background:var(--soft2);display:flex;align-items:center;padding:0 8px 0 8px;gap:6px}
+.comp .ph{flex:1;color:var(--faint);font-size:16.5px;padding-left:6px}
+.comp .ic{width:40px;height:40px;display:grid;place-items:center}
+.comp .ic svg{width:21px;height:21px;stroke:var(--dim);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.comp .voice{width:42px;height:42px;border-radius:21px;background:var(--accent);display:grid;place-items:center}
+.comp .voice svg{stroke:var(--on-accent);stroke-width:2.2;width:20px;height:20px}
+/* voice */
+.vc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center}
+.vc .stage{margin-top:230px}
+.vc h2{font-weight:500;font-size:22px;margin-top:44px}
+.vc .cap{color:var(--dim);font-size:17px;margin-top:8px}
+.vc .live{margin:30px 40px 0;text-align:center;font-size:19px;line-height:1.5;color:var(--text)}
+.vc .live s{text-decoration:none;color:var(--faint)}
+.vc .ctl{position:absolute;bottom:64px;display:flex;gap:28px;align-items:center}
+.vc .ctl .round{width:56px;height:56px;border-radius:28px}
+.vc .ctl .round svg{width:24px;height:24px}
+.vc .ctl .end{width:72px;height:72px;border-radius:36px;background:var(--accent)}
+.vc .ctl .end svg{stroke:var(--on-accent);stroke-width:2.2}
+.vc .top{position:absolute;left:0;right:0;top:0}
+/* duo */
+.duo .side{position:absolute;left:0;top:0;bottom:0;width:300px;background:var(--side)}
+.duo .side .top{padding-top:24px}
+.duo .main{position:absolute;left:300px;right:0;top:0;bottom:0}
+.duo .pill{top:22px}
+.duo .msgs{top:84px;padding:0 40px;bottom:96px}
+.duo .comp{left:40px;right:40px;bottom:22px}
+.duo .row{height:68px;padding:0 20px;gap:14px}
+.duo .pin{width:112px;height:112px;margin-top:14px;gap:8px}
+.duo .row.sel{background:rgba(255,255,255,.04);border-radius:16px;margin:0 8px;padding:0 12px}
+.duo .rail{position:absolute;right:20px;top:22px}
+</style>
+<body>
+<script>
+// ---- shapes: one flat shape, one solid colour, two eyes. viewBox 100x100.
+const SHAPES={
+ squircle:{eyeY:48,svg:'<rect x="10" y="10" width="80" height="80" rx="28"/>'},
+ circle:{eyeY:46,svg:'<circle cx="50" cy="50" r="41"/>'},
+ pill:{eyeY:36,svg:'<rect x="21" y="6" width="58" height="88" rx="29"/>'},
+ hexagon:{eyeY:48,svg:'<polygon points="50,9 86,29 86,71 50,91 14,71 14,29" stroke-width="12" stroke-linejoin="round" style="stroke:inherit"/>'},
+ arch:{eyeY:56,svg:'<path d="M11 52A39 39 0 0 1 89 52V78Q89 90 77 90H23Q11 90 11 78Z"/>'},
+ diamond:{eyeY:50,svg:'<rect x="21" y="21" width="58" height="58" rx="14" transform="rotate(45 50 50)"/>'},
+ plus:{eyeY:50,svg:'<rect x="34" y="8" width="32" height="84" rx="15"/><rect x="8" y="34" width="84" height="32" rx="15"/>'},
+};
+const BOTS={chief:['squircle','#F2675F','Chief of Staff'],design:['circle','#A98BFF','Design'],mobile:['pill','#F5A94E','Mobile'],
+ schedules:['hexagon','#4FD6A2','Schedules'],systems:['arch','#5CB8FF','Systems'],homelab:['diamond','#3FC9C9','Homelab'],scout:['plus','#F27BA8','Scout']};
+const ease=x=>x*x*(3-2*x), clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+// Pose for state at time t (seconds). Subtle by design; reduceMotion => static open-eyed pose.
+function pose(state,t,seed=0){
+ t+=seed*0.37;
+ let p={sx:1,sy:1,ty:0,rot:0,op:1,ex:0,ey:0,es:1,closed:0};
+ const breathe=(per,amp)=>{const s=Math.sin(t/per*2*Math.PI);p.sy*=1+amp*s;p.sx*=1-amp*0.7*s;};
+ const bt=t%3.8, blink=bt<0.14?Math.sin(bt/0.14*Math.PI):0; // blink
+ p.closed=blink;
+ const glance=(a)=>{const k=(t%5.5)/5.5;if(k>.55&&k<.8){p.ex=a*Math.sin((k-.55)/.25*Math.PI);}};
+ switch(state){
+  case 'idle': breathe(4,0.03); glance(3.5); break;
+  case 'thinking': breathe(1.6,0.04); p.ey=-3; p.ex=2.5*Math.sin(t*1.3); p.op=.88+.12*Math.sin(t/1.6*2*Math.PI); break;
+  case 'working': {const s=Math.sin(t/1.1*2*Math.PI);const k=1+0.055*s;p.sx*=k;p.sy*=k;p.op=.8+.2*(s*.5+.5);p.ey=3.5;p.ex=2*Math.sin(t*2);break;}
+  case 'talking': {const s=Math.abs(Math.sin(t*5.2))*Math.abs(Math.sin(t*1.7+1));p.sy*=1+0.05*s;p.sx*=1-0.03*s;p.ex=3.2;p.ey=1;break;}
+  case 'done': {const k=(t%2.6)/2.6;if(k<.45){const u=k/.45;p.ty=-14*Math.sin(u*Math.PI)*(1-0.25*u);p.sy*=1+0.05*Math.sin(u*Math.PI);p.sx*=1-0.03*Math.sin(u*Math.PI);}
+     else if(k<.6){const u=(k-.45)/.15;p.sy*=1-0.12*Math.sin(u*Math.PI);p.sx*=1+0.09*Math.sin(u*Math.PI);} else breathe(4,0.02);
+     p.closed=Math.max(p.closed,(k>.05&&k<.4)?.55:0);break;}
+  case 'needsYou': {const k=(t%1.8)/1.8;if(k<.3)p.ty=-6*Math.abs(Math.sin(k/.3*Math.PI*2))*(1-k/.3*.3);breathe(2.2,0.025);p.es=1.25;p.ex=0;p.ey=2;p.closed=0;break;}
+  case 'error': {const k=(t%2.4)/2.4;if(k<.5){const d=Math.exp(-k*5);p.rot=9*Math.sin(k*38)*d;p.ex=-2*d;}p.ey=1.5;break;}
+  case 'asleep': breathe(5,0.035); p.closed=1; p.op=.7; break;
+ }
+ return p;
+}
+function botHTML(name,size,state='idle',t=0.9,seed=0){
+ const [shape,color]=BOTS[name];const S=SHAPES[shape];
+ return `<svg class="bot" data-bot="${name}" data-state="${state}" data-seed="${seed}" data-eyey="${S.eyeY}" width="${size}" height="${size}" viewBox="0 0 100 100" fill="${color}" style="stroke:${color}"><g class="body"><g class="shape" ${shape==='hexagon'?'':'stroke="none"'}>${S.svg}</g><g class="eyes" fill="#101114" stroke="none"><ellipse class="el" cx="37" cy="${S.eyeY}" rx="7" ry="8"/><ellipse class="er" cx="63" cy="${S.eyeY}" rx="7" ry="8"/></g></g></svg>`;
+}
+function apply(svg,t,reduce){
+ const st=svg.dataset.state,seed=+svg.dataset.seed,ey=+svg.dataset.eyey;
+ const p=reduce?{sx:1,sy:1,ty:0,rot:0,op:st==='asleep'?.7:1,ex:0,ey:0,es:1,closed:st==='asleep'?1:0}:pose(st,t,seed);
+ // squash about the bottom edge so shapes stay planted
+ svg.querySelector('.body').setAttribute('transform',`translate(0 ${p.ty}) translate(50 92) rotate(${p.rot}) scale(${p.sx} ${p.sy}) translate(-50 -92)`);
+ svg.querySelector('.body').setAttribute('opacity',p.op);
+ for(const [c,cx] of [[".el",37],[".er",63]]){const e=svg.querySelector(c);
+  e.setAttribute('cx',cx+p.ex);e.setAttribute('cy',ey+p.ey);e.setAttribute('rx',7*p.es);
+  e.setAttribute('ry',Math.max(.9,8*p.es*(1-p.closed)));}
+}
+window.renderAt=(t,reduce=false)=>document.querySelectorAll('svg.bot').forEach(s=>apply(s,t,reduce));
+const I={
+ side:'<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="4"/><path d="M9.5 4.5v15"/></svg>',
+ search:'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>',
+ plus:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+ mic:'<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>',
+ wave:'<svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/></svg>',
+ chev:'<svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
+ end:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+ mute:'<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>',
+ keys:'<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg>',
+};
+const LIST=[
+ ['design','Design','Pushed the minimal comps for review','11:12','working',0],
+ ['mobile','Mobile','The recaps PR is fixed and back in review','Wed','idle',1],
+ ['schedules','Schedules','Feed check finished, nothing to flag','Wed','asleep',2],
+ ['systems','Systems','Needs your OK to restart the build box','Tue','needsYou',3],
+ ['homelab','Homelab','Backup job failed twice overnight','Tue','error',4],
+ ['scout','Scout','Three new pitches ready when you are','Mon','idle',5],
+];
+const rows=(n,selected)=>LIST.slice(0,n).map(([b,name,pv,tm,st,sd])=>`<div class="row ${st==='needsYou'?'hot':''} ${selected===b?'sel':''}"><div class="bw">${botHTML(b,34,st,.9,sd)}</div><div class="tx"><div class="n"><b>${name}</b><i>${tm}</i></div><p>${pv}</p></div></div>`).join('');
+const hdr=(l,r)=>`<div class="top"><div class="round">${l}</div><div style="display:flex;gap:10px">${r}</div></div>`;
+const pin=(st)=>`<div class="pin">${botHTML('chief',72,st,.9,3)}<b>Chief of Staff</b></div>`;
+const step=(st,txt,open)=>`<div class="step">${botHTML('chief',18,st,.9,3)}<span class="${st==='working'?'shim':''}">${txt}</span>${I.chev}</div>`;
+const composer=(ph)=>`<div class="comp"><div class="ic">${I.plus}</div><div class="ph">${ph}</div><div class="ic">${I.mic}</div><div class="voice">${I.wave}</div></div>`;
+const reply1=`<div class="b">The dashboard build passed on <code>b-pi</code>. I fixed the two failing tests and pushed <a>fix/dashboard-build</a>. Want me to deploy it now, or wait for your review?</div>`;
+const F=[];
+F.push(`<section class="frame iphone" id="m1-list--iphone">${hdr(I.side,`<div class="round">${I.search}</div><div class="round">${I.plus}</div>`)}${pin('idle')}${rows(6)}<div class="me"><u></u>Brennan Wade</div></section>`);
+F.push(`<section class="frame iphone" id="m2-chat--iphone"><div class="pill">${botHTML('chief',22,'idle',.9,3)}Chief of Staff</div><div class="msgs" style="justify-content:flex-end"><div class="u">Check the dashboard build</div>${reply1}<div class="u">Deploy it</div>${step('done','Deployed to b-pi')}</div>${composer('Ask Chief of Staff')}</section>`);
+F.push(`<section class="frame iphone" id="m3-chat-working--iphone"><div class="pill">${botHTML('chief',22,'working',.9,3)}Chief of Staff</div><div class="msgs" style="justify-content:flex-end"><div class="u">Morning. Anything I should know?</div><div class="b">Two PRs are waiting on review and the b-pi box is healthy. Nothing needs you right now.</div><div class="u">Check the dashboard build</div><div class="b">On it. I'll look at the latest run first, then the failing tests.</div>${step('working','Checking the dashboard build')}<div class="sub"><span>Read build log, run 412</span><span>Found 2 failing tests</span><span>Opening tests/dashboard.test.ts</span></div></div>${composer('Ask Chief of Staff')}</section>`);
+F.push(`<section class="frame iphone" id="m4-voice--iphone"><div class="vc">${hdr(I.end.replace('<svg','<svg style="transform:rotate(-90deg)"'),'')}<div class="stage" data-voice>${botHTML('chief',150,'talking',.9,3)}</div><h2>Chief of Staff</h2><div class="cap">Speaking</div><div class="live">The build passed. I fixed two tests <s>and I am pushing the branch now.</s></div><div class="ctl"><div class="round">${I.mute}</div><div class="round end">${I.end}</div><div class="round">${I.keys}</div></div></div></section>`);
+F.push(`<section class="frame duo" id="m5-duo-landscape"><div class="side">${hdr(I.side,`<div class="round">${I.search}</div><div class="round">${I.plus}</div>`)}${pin('working')}${rows(4,'chief')}<div class="me"><u></u>Brennan Wade</div></div><div class="main"><div class="pill">${botHTML('chief',22,'working',.9,3)}Chief of Staff</div><div class="msgs" style="justify-content:flex-end"><div class="u">Morning. Anything I should know?</div><div class="b">Two PRs are waiting on review and the b-pi box is healthy. Nothing needs you right now.</div><div class="u">Check the dashboard build</div><div class="b">On it. I'll look at the latest run first, then the failing tests.</div>${step('working','Checking the dashboard build')}<div class="sub"><span>Read build log, run 412</span><span>Found 2 failing tests</span></div></div>${composer('Ask Chief of Staff')}</div></section>`);
+document.body.insertAdjacentHTML('beforeend',F.join(''));
+// duo: pinned Chief is selected, so show it working in the tile (already) and drop it from list
+renderAt(0.9);
+</script>
+<style>
+section.sheet{width:880px;height:600px;padding:36px 44px}
+.sheet h3{font-weight:500;font-size:13px;color:var(--faint);letter-spacing:.08em;text-transform:uppercase;margin-bottom:18px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:26px 0}
+.cell{display:flex;flex-direction:column;align-items:center;gap:14px;height:112px;justify-content:flex-end}
+.cell span{font-size:14px;color:var(--dim)}
+.rost{display:grid;grid-template-columns:repeat(7,1fr);margin-top:12px}
+.rost .cell{height:84px}
+.sheet hr{border:0;height:1px;background:var(--soft);margin:30px 0 24px}
+</style>
+<script>
+const SS=['idle','thinking','working','talking','done','needsYou','error','asleep'],SL={idle:'Idle',thinking:'Thinking',working:'Working',talking:'Talking',done:'Done',needsYou:'Needs you',error:'Error',asleep:'Asleep'};
+document.body.insertAdjacentHTML('beforeend',`<section class="frame sheet" id="m6-bots--sheet"><h3>Chief, eight states</h3><div class="grid">${SS.map(s=>`<div class="cell">${botHTML('chief',68,s,0,3)}<span>${SL[s]}</span></div>`).join('')}</div><hr><h3>One shape, one colour each</h3><div class="rost">${Object.keys(BOTS).map((b,i)=>`<div class="cell">${botHTML(b,56,'idle',0,i)}<span>${BOTS[b][2].split(' ')[0]}</span></div>`).join('')}</div></section>`);
+renderAt(0.9);
+</script>
