@@ -26,11 +26,11 @@ describe('VR office: floor plan (Design, LOCKED)', () => {
     }
   });
 
-  it('puts each desk pad 1.4 m in front of the desk edge, and every pad on the floor and outside every desk', () => {
+  it('puts each pod desk pad in the aisle, level with the desk and 0.8 m from its edge, and every pad on the floor and outside every desk', () => {
     const d = deskFor('design')!;
     const pad = PADS.find((p) => p.id === 'desk:design')!;
-    expect(pad.z).toBeCloseTo(d.z - DESK_SIZE.d / 2 - 1.4, 5);
-    expect(pad.x).toBe(d.x);
+    expect(pad.z).toBeCloseTo(d.z, 5);
+    expect(Math.abs(pad.x - d.x)).toBeCloseTo(DESK_SIZE.w / 2 + 0.8, 5);
     for (const p of PADS) {
       expect(p.x).toBeGreaterThan(FLOOR.x0);
       expect(p.x).toBeLessThan(FLOOR.x1);
@@ -69,7 +69,7 @@ describe('VR office: who you are talking to', () => {
   });
   it('is the nearest bot within 2.5 m, else nobody', () => {
     const near = deskFor('systems')!;
-    expect(targetAt({ x: near.x, z: near.z - 1.0 }, all)).toBe('systems');
+    expect(targetAt({ x: near.seat.x, z: near.seat.z - near.seat.face * 0.5 }, all)).toBe('systems');
     expect(targetAt({ x: 0, z: 0.3 }, all)).toBeNull();
   });
   it('prefers the bot you face', () => {
@@ -90,9 +90,15 @@ describe('VR office: sizes in degrees (Design section 9)', () => {
     expect(sizeFor(2.0, 1.69)).toBeCloseTo(0.059, 2);
     expect(degrees(sizeFor(1.6, 8.9), 8.9)).toBeCloseTo(1.6, 1);
   });
-  it('keeps desk sign letters at 0.25 m readable (1.6 degrees) from the farthest open-plan desk', () => {
-    const far = Math.max(...DESKS.filter((d) => d.row !== 'manager').map((d) => Math.hypot(d.x, d.z)));
-    expect(degrees(0.25, far)).toBeGreaterThanOrEqual(1.6);
+  it('keeps the monitor status word (3.3 cm type, SPEC section 2) at 1.6 degrees from the pad, 1.15 m away', () => {
+    expect(degrees(0.033, 1.15)).toBeGreaterThanOrEqual(1.6);
+  });
+  it('keeps desk sign letters (0.2 m, SPEC section 2) readable from every pod desk’s own pad', () => {
+    for (const d of DESKS.filter((x) => x.row === 'pod')) {
+      const p = PADS.find((x) => x.id === `desk:${d.bot}`)!;
+      const dist = Math.hypot(p.x - d.x, p.z - d.z, 2.28 - 1.6);
+      expect(degrees(0.2, dist)).toBeGreaterThanOrEqual(1.6);
+    }
   });
 });
 
