@@ -1263,12 +1263,12 @@ async function uiPolishTests(browser, base) {
       const r = await rectOf(page, label);
       check(near(r?.width, 32) && near(r?.height, 32), `"${label}" must be 32 x 32, got ${r?.width} x ${r?.height}`);
     }
-    // ⋯ opens the chat menu: 4 items in 3 groups, 32 tall.
+    // ⋯ opens the chat menu: 5 items in 3 groups, 32 tall.
     await page.getByLabel('More for this chat', { exact: false }).first().click();
     await page.getByRole('menuitem').first().waitFor({ timeout: 5000 });
     const items = await page.getByRole('menuitem').evaluateAll((els) => els.map((e) => ({ text: e.textContent, h: e.getBoundingClientRect().height })));
-    check(items.length === 4, `the chat ⋯ has 4 items, got ${items.length}`);
-    check(items.map((i) => i.text.replace('Ctrl+N', '')).join('|') === 'New chat|Rename this chat|Bot settings|Delete this chat', `chat menu items, got ${items.map((i) => i.text).join('|')}`);
+    check(items.length === 5, `the chat ⋯ has 5 items, got ${items.length}`);
+    check(items.map((i) => i.text.replace('Ctrl+N', '')).join('|') === 'New chat|Rename this chat|Search all chats|Bot settings|Delete this chat', `chat menu items, got ${items.map((i) => i.text).join('|')}`);
     check(items.every((i) => near(i.h, 32)), 'menu items are 32 tall');
     check(items[0].text.includes('Ctrl+N'), 'New chat shows its Ctrl+N shortcut');
     const menuBg = await page.getByRole('menu').evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor, r: getComputedStyle(el).borderRadius, w: el.getBoundingClientRect().width }));

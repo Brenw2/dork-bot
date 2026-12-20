@@ -144,6 +144,7 @@ export function ChatHeader({ bot, pane, list, model }: { bot: string; pane: bool
       [
         { text: 'New chat', icon: 'compose', shortcut: isDesktop ? 'Ctrl+N' : undefined, onPress: () => void startNewChat(bot) },
         { text: 'Rename this chat…', icon: 'pencil', onPress: () => void renameOpenChat(bot) },
+        { text: 'Search all chats…', icon: 'search', onPress: () => router.push('/search') },
         { text: 'Bot settings', icon: 'info', sepBefore: true, onPress: () => openBotSheet(bot) },
         { text: 'Delete this chat…', icon: 'trash', sepBefore: true, style: 'destructive', onPress: () => void deleteOpenChat(bot) },
         { text: 'Cancel', style: 'cancel' },

@@ -61,3 +61,6 @@ export function foldNavFor(
   if (wasWide && !isWide && where.selected && !where.pushedChat) return { type: 'push-chat', bot: where.selected };
   return null;
 }
+
+/** A desktop window at least this wide shows the bot list and the chat side by side. */
+export const DESKTOP_TWO_PANE = 720;

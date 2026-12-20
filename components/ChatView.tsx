@@ -14,7 +14,13 @@ import { JumpPill } from '@/components/JumpPill';
 import { Loading } from '@/components/States';
 import { ScreenFrame } from '@/components/ScreenFrame';
 import { Markdown, StreamingMarkdown, BODY_SIZE } from '@/components/Markdown';
-import { MessageMenu, WEB_SELECT } from '@/components/MessageMenu';
+import { MessageMenu, WEB_SELECT, type MessageActions } from '@/components/MessageMenu';
+import { goBackTo, readAloud, shareMessage, takeOutbox } from '@/components/messageTools';
+import { notifyChatsChanged } from '@/components/chatActions';
+import { lastTurnOrdinal, turnOrdinal } from '@/lib/chatBranch';
+import { messageActions, newestReplyId, type MessageAction } from '@/lib/messageActions';
+import { findMessageIndex } from '@/lib/search';
+import { speakableText } from '@/lib/speech';
 import { isDesktop } from '@/components/desktop';
 import { useHermesImage } from '@/components/useHermesImage';
 import { attachmentProblem, MAX_IMAGES, messageBody, type Attachment } from '@/lib/attachments';
@@ -59,6 +65,8 @@ interface ChatViewProps {
   focusAt?: string;
   /** Changes on every notification tap, so tapping the same routine again lands on it again. */
   focusNonce?: string;
+  /** Words to find in the chat (a search result was tapped): it scrolls to the first message that has them. */
+  findText?: string;
 }
 
 /**
@@ -79,7 +87,7 @@ export function ChatView(props: ChatViewProps) {
   return <ChatThread key={chat} {...props} chat={chat} />;
 }
 
-function ChatThread({ bot, chat, maxWidth, inPane = false, list, focusAt, focusNonce }: ChatViewProps & { chat: string }) {
+function ChatThread({ bot, chat, maxWidth, inPane = false, list, focusAt, focusNonce, findText }: ChatViewProps & { chat: string }) {
   const styles = useStyles();
   const { label } = useTheme();
   const [client, setClient] = useState<HermesClient | null>(null);
@@ -301,10 +309,64 @@ function ChatThread({ bot, chat, maxWidth, inPane = false, list, focusAt, focusN
     }
   };
 
+  // Chat basics (#112): edit and resend, regenerate, and the per-message actions. Going back to an earlier message
+  // makes a new chat of everything before it (lib/chatBranch.ts) and sends the message there; this chat is hidden.
+  const [editing, setEditing] = useState<{ ordinal: number; shown: string } | null>(null);
+  const [branching, setBranching] = useState(false);
+  const idle = !running && !branching && !editing;
+  const newestReply = useMemo(() => newestReplyId(state.messages), [state.messages]);
+  const goBack = async (ordinal: number, shown: string, edit?: string) => {
+    setBranching(true);
+    try {
+      const next = await goBackTo(bot, sessionId, ordinal, shown, edit);
+      notifyChatsChanged();
+      openChat(bot, next); // this screen is replaced by the new chat; it sends the message when it has loaded
+    } catch (e) {
+      setBranching(false);
+      Alert.alert("Couldn't do that", (e as Error).message);
+    }
+  };
+  const doAction = (action: Exclude<MessageAction, 'copy'>, m: ChatMessage) => {
+    if (action === 'share') void shareMessage(m.content, m.role === 'user');
+    else if (action === 'speak') void readAloud(bot, m.content);
+    else if (action === 'edit') {
+      const ordinal = turnOrdinal(state.messages, m.id);
+      if (ordinal < 0) return;
+      setEditing({ ordinal, shown: m.content });
+      setDraft(m.content);
+    } else if (action === 'regenerate') {
+      const last = [...state.messages].reverse().find((x) => x.role === 'user' && !x.routine);
+      if (last) void goBack(lastTurnOrdinal(state.messages), last.content);
+    }
+  };
+  const menuFor = (m: ChatMessage): MessageActions => ({
+    list: messageActions({
+      mine: m.role === 'user',
+      newestReply: m.id === newestReply,
+      busy: !idle,
+      hasImages: !!(m.images?.length || m.localImages?.length),
+      stored: !m.id.startsWith('local-'),
+      speakable: m.role === 'assistant' && speakableText(m.content) !== '',
+    }),
+    onAction: (a) => doAction(a, m),
+  });
+  const cancelEdit = () => {
+    setEditing(null);
+    setDraft('');
+  };
+
   const send = () => {
     const text = draft.trim();
     const images = attached;
     if ((!text && !images.length) || !client) return;
+    if (editing) {
+      if (!text) return;
+      const e = editing;
+      setEditing(null);
+      setDraft('');
+      void goBack(e.ordinal, e.shown, text);
+      return;
+    }
     const tooBig = attachmentProblem(images);
     if (tooBig) return setAttachError(tooBig);
     setDraft('');
@@ -327,6 +389,13 @@ function ChatThread({ bot, chat, maxWidth, inPane = false, list, focusAt, focusN
     void submit(next.text, next.images);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running, client, queued]);
+  // This chat is the new version made by an edit or a regenerate: its history is loaded, so send the message now.
+  useEffect(() => {
+    if (!client) return;
+    const text = takeOutbox(sessionId);
+    if (text) void submit(text, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client]);
   // The bot list's "Needs you" follows the approval this chat is showing.
   useEffect(() => liveRuns.setApproval(sessionId, state.approval), [sessionId, state.approval]);
 
@@ -471,6 +540,23 @@ function ChatThread({ bot, chat, maxWidth, inPane = false, list, focusAt, focusN
       listRef.current?.scrollToIndex({ index: at, animated: true, ...pos });
     }, ROUTINE_MOTION.expand + 80);
   }, [focusAt, key, rows, client, sessionId, reloadTick, bot]);
+  // A tapped search result (#112): once the history is in, scroll to the first message that has the searched words.
+  const foundFor = useRef<string | null>(null);
+  const findKey = findText ? `${findText}|${focusNonce ?? ''}` : null;
+  useEffect(() => {
+    if (!findKey || !findText || foundFor.current === findKey || !state.messages.length) return;
+    foundFor.current = findKey;
+    const at = findMessageIndex(state.messages, findText);
+    if (at < 0) return; // only the title matched: the chat opens as usual
+    const id = state.messages[at].id;
+    pinned.current = false;
+    const tryScroll = (n: number) => {
+      const index = rowsRef.current.findIndex((r) => r.kind === 'message' && r.id === id);
+      if (index >= 0) listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: false });
+      else if (n < 5) setTimeout(() => tryScroll(n + 1), 150);
+    };
+    setTimeout(() => tryScroll(0), 120);
+  }, [findKey, findText, state.messages]);
   // Desktop (web): the message box grows to 40% of the chat pane (Composer), so it needs the pane height.
   const [paneHeight, setPaneHeight] = useState(0);
   const column = maxWidth ? { maxWidth, width: '100%' as const, alignSelf: 'center' as const } : null;
@@ -539,7 +625,7 @@ function ChatThread({ bot, chat, maxWidth, inPane = false, list, focusAt, focusN
             }
           : null)}
         data={rows}
-        extraData={[answering, routineCtx]}
+        extraData={[answering, routineCtx, idle, newestReply]}
         onLayout={(e) => {
           listHeight.current = e.nativeEvent.layout.height;
         }}
@@ -571,11 +657,22 @@ function ChatThread({ bot, chat, maxWidth, inPane = false, list, focusAt, focusN
             since={startedAt.current}
             approval={{ busy: answering, onAnswer: answer, onAgain: tryAgain, onNewChat: () => void startNewChat(bot), name }}
             routine={routineCtx}
+            menuFor={menuFor}
           />
         )}
       />
       <JumpPill visible={jumpVisible({ distanceFromEnd: farUp ? distance.current : 0, viewport: viewport.current, unseen })} onPress={jumpToLatest} />
       </View>
+      {editing ? (
+        <View style={[styles.editBar, column]}>
+          <Text style={styles.editText} numberOfLines={2} maxFontSizeMultiplier={maxScale.chrome}>
+            Editing your message. Sending it replaces everything after it.
+          </Text>
+          <Pressable onPress={cancelEdit} accessibilityRole="button" accessibilityLabel="Cancel editing" hitSlop={8}>
+            <Text style={styles.editCancel} maxFontSizeMultiplier={maxScale.chrome}>Cancel</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {/* connection and key problems are a banner under the nav (above); a failed turn is a card in the transcript */}
       {warming.length ? (
         <Text style={[styles.warming, column]} accessibilityLiveRegion="polite">
@@ -607,19 +704,19 @@ type RoutineCtx = { isOpen: (at: string) => boolean; toggle: (at: string) => voi
 
 type RowCtx = { busy: boolean; onAnswer: (c: ApprovalChoice) => void; onAgain: () => void; onNewChat: () => void; name: string };
 
-function Row({ row, bot, since, gap, approval, routine }: { row: ChatRow; bot: string; since: number; gap: number; approval: RowCtx; routine: RoutineCtx }) {
+function Row({ row, bot, since, gap, approval, routine, menuFor }: { row: ChatRow; bot: string; since: number; gap: number; approval: RowCtx; routine: RoutineCtx; menuFor: (m: ChatMessage) => MessageActions }) {
   return (
     <View style={{ marginTop: gap }}>
-      <RowBody row={row} bot={bot} since={since} approval={approval} routine={routine} />
+      <RowBody row={row} bot={bot} since={since} approval={approval} routine={routine} menuFor={menuFor} />
     </View>
   );
 }
 
-function RowBody({ row, bot, since, approval, routine }: { row: ChatRow; bot: string; since: number; approval: RowCtx; routine: RoutineCtx }) {
+function RowBody({ row, bot, since, approval, routine, menuFor }: { row: ChatRow; bot: string; since: number; approval: RowCtx; routine: RoutineCtx; menuFor: (m: ChatMessage) => MessageActions }) {
   switch (row.kind) {
     case 'message':
       if (row.message.routine) return <RoutineNoteView note={row.message.routine} bot={bot} ctx={routine} />;
-      return row.message.role === 'user' ? <Mine message={row.message} bot={bot} /> : <Reply text={row.message.content} bot={bot} />;
+      return row.message.role === 'user' ? <Mine message={row.message} bot={bot} menu={menuFor(row.message)} /> : <Reply text={row.message.content} bot={bot} menu={menuFor(row.message)} />;
     case 'activity':
       return <Activity tools={row.tools} live={row.live} />;
     case 'pending':
@@ -657,7 +754,7 @@ function RoutineNoteView({ note, bot, ctx }: { note: NonNullable<ChatMessage['ro
 }
 
 /** A bot reply: formatted text across the chat's width. 1:1 chats show no name over it (a group room would). */
-export function Reply({ text, bot, streaming = false }: { text: string; bot: string; streaming?: boolean }) {
+export function Reply({ text, bot, streaming = false, menu }: { text: string; bot: string; streaming?: boolean; menu?: MessageActions }) {
   const styles = useStyles();
   const { color } = useBotLook(bot);
   const { theme, depth } = useTheme();
@@ -666,7 +763,7 @@ export function Reply({ text, bot, streaming = false }: { text: string; bot: str
   const card = px ? [styles.replyCard, { borderRadius: 20, borderColor: px.replyBorder, borderTopLeftRadius: px.radii.tail }, depth()] : null;
   return (
     <View style={[styles.reply, card]}>
-      <MessageMenu text={text} bot={bot}>
+      <MessageMenu text={text} bot={bot} actions={menu}>
         {streaming ? <StreamingMarkdown text={text} accent={color} /> : <Markdown text={text} accent={color} />}
       </MessageMenu>
     </View>
@@ -674,7 +771,7 @@ export function Reply({ text, bot, streaming = false }: { text: string; bot: str
 }
 
 /** What you sent: a bubble tinted with the bot's color, with any pictures above the text. */
-export function Mine({ message, bot }: { message: ChatMessage; bot: string }) {
+export function Mine({ message, bot, menu }: { message: ChatMessage; bot: string; menu?: MessageActions }) {
   const { mix, theme, colors, skin, depth } = useTheme();
   const styles = useStyles();
   const { color } = useBotLook(bot);
@@ -701,7 +798,7 @@ export function Mine({ message, bot }: { message: ChatMessage; bot: string }) {
       ) : null}
       {message.content ? (
         // Terminal: your message is a full-width row with a rule at the left and a prompt mark, not a bubble.
-        <MessageMenu text={message.content} bot={bot} raw style={rule ? styles.ruleRow : bubble}>
+        <MessageMenu text={message.content} bot={bot} raw actions={menu} style={rule ? styles.ruleRow : bubble}>
           {rule ? (
             <Text style={styles.prompt} accessibilityElementsHidden importantForAccessibility="no" maxFontSizeMultiplier={maxScale.mono}>
               {PROMPT}
@@ -785,4 +882,7 @@ const useStyles = makeStyles(({ colors }) => StyleSheet.create({
   viewerImage: { width: '100%', height: '100%' },
   text: { color: colors.text, fontSize: BODY_SIZE, lineHeight: 22 },
   warming: { color: colors.dim, fontSize: 13, paddingHorizontal: 16, paddingBottom: 6 },
+  editBar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: colors.card },
+  editText: { flex: 1, color: colors.dim, fontSize: 13 },
+  editCancel: { color: colors.accent, fontSize: 14, fontWeight: '600' },
 }));
